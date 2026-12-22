@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Si usas esta herramienta, cítala con estos datos."
+type: software
+title: "Log de trinchera"
+authors:
+  - family-names: Conteron
+    given-names: Henry
+url: "https://henryconteron.github.io/log-trinchera/"
+repository-code: "https://github.com/henryconteron/log-trinchera"
+license: MIT
+abstract: "Log digital de trinchera paleosísmica para dibujar en campo con el celular: unidades, contactos, fallas, cuñas coluviales, muestras y horizontes de evento. Exporta la figura y pasa los eventos a la calculadora paleosísmica."
+keywords:
+  - "paleosismología"
+  - "trinchera"
+  - "geología de campo"
+  - "fallas activas"

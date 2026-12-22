@@ -1,7 +1,7 @@
 /* Log de trinchera: trabajador de servicio para usar la página sin conexión. */
 // Las páginas del mismo dominio comparten el almacén de cachés: aquí solo se tocan las que empiezan por PREFIJO.
 var PREFIJO = "log-trinchera-";
-var VERSION = PREFIJO + "v3";
+var VERSION = PREFIJO + "v4";
 var ARCHIVOS = [
   "./", "index.html", "manifest.webmanifest", "css/estilo.css",
   "js/modelo.js", "js/dibujo.js", "js/almacen.js", "js/metodo.js", "js/app.js",
