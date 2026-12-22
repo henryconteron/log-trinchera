@@ -262,6 +262,7 @@ verdad(fig.indexOf("Contacto, ubicación aproximada") < 0, "la leyenda solo llev
 const malo = L.normalizar(JSON.parse(JSON.stringify(ej))); malo.nombre = "<script>&\"x"; malo.unidades[0].codigo = "U<1>";
 const fig2 = D.figura(malo, {});
 verdad(fig2.indexOf("<script>") < 0 && fig2.indexOf("&lt;script&gt;&amp;&quot;x") > 0 && bienFormado(fig2), "texto escapado");
+verdad(D.esc("M. D'Elia <b>&\"") === "M. D&#39;Elia &lt;b&gt;&amp;&quot;", "el apóstrofo no corta los campos");
 const pant = D.contenido(ej, { k: 100, u: 1, seleccion: ej.elementos[0].id, manijas: true });
 verdad((pant.match(/class='manija'/g) || []).length === ej.elementos[0].puntos.length, "manijas de vértices");
 const fig50 = D.figura(ej, { escala: 50 });
