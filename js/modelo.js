@@ -91,6 +91,21 @@
     });
   }
 
+  // Huella del contenido, sin las fechas de guardado: abrir un log no cuenta como cambiarlo.
+  function huella(p) {
+    var c = normalizar(JSON.parse(JSON.stringify(p))); c.modificado = ""; c.respaldo = null;
+    var t = JSON.stringify(c), h = 0x811c9dc5;
+    for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return t.length + "-" + h.toString(16);
+  }
+  function marcarRespaldo(p) { p.respaldo = { fecha: new Date().toISOString(), huella: huella(p) }; }
+  // "" si no hace falta; si no, el texto que explica qué falta por respaldar.
+  function respaldoPendiente(p) {
+    if (!(p.unidades || []).length && !(p.elementos || []).length && !(p.eventos || []).length) return "";
+    if (!p.respaldo || !p.respaldo.huella) return "Sin respaldo";
+    return p.respaldo.huella === huella(p) ? "" : "Cambios sin respaldar desde el " + new Date(p.respaldo.fecha).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+  }
+
   function normalizarPuntos(p) {
     if (!Array.isArray(p)) return [];
     return p.filter(function (q) { return Array.isArray(q) && isFinite(q[0]) && isFinite(q[1]); })
@@ -107,7 +122,8 @@
       anioMuestreo: Math.round(num(o.anioMuestreo, new Date().getFullYear())),
       tipoFalla: ["N", "R", "SS", "ALL"].indexOf(o.tipoFalla) >= 0 ? o.tipoFalla : "N",
       buzamiento: txt(o.buzamiento),
-      creado: txt(o.creado), modificado: txt(o.modificado)
+      creado: txt(o.creado), modificado: txt(o.modificado),
+      respaldo: o.respaldo && typeof o.respaldo === "object" ? { fecha: txt(o.respaldo.fecha), huella: txt(o.respaldo.huella) } : null
     };
     var g = o.rejilla || {};
     r.rejilla = { x0: num(g.x0, 0), x1: num(g.x1, 10), z0: num(g.z0, 0), z1: num(g.z1, 3), dx: num(g.dx, 1), dz: num(g.dz, 0.5) };
@@ -360,20 +376,26 @@
   }
 
   // Leer una edad escrita a mano, con los mismos formatos que la calculadora.
-  function leerEdad(t, modoRango) {
-    t = String(t == null ? "" : t).trim();
+  // 0 AP es 1950 y las edades negativas son posteriores (−50 = 2000).
+  function leerEdad(txt, modoRango) {
+    var t = String(txt == null ? "" : txt).trim();
     if (!t) return null;
-    var m = t.match(/^(\d+(?:\.\d+)?)\s*(?:±|\+\/?-)\s*(\d+(?:\.\d+)?)$/);
-    if (m) { var mu = +m[1], sd = +m[2]; return mu > 0 ? (sd > 0 ? { tipo: "normal", media: mu, sigma: sd } : { tipo: "fijo", valor: mu }) : null; }
-    m = t.match(/^(\d+(?:\.\d+)?)\s*(?:-|–|—|a)\s*(\d+(?:\.\d+)?)$/);
+    // «cal BP» o «cal AP» al final se acepta; «BP» solo no, porque suele ser radiocarbono sin calibrar.
+    t = t.replace(/\u2212/g, "-").replace(/\s*cal\.?\s*(?:BP|AP)\.?$/i, "").trim();
+    // «1.200» puede ser mil doscientos o 1,2 años: no se adivina.
+    if (/(?:^|[^\d.])[1-9]\d{0,2}\.\d{3}(?!\d)/.test(t)) return null;
+    var m = t.match(/^([+-]?\d+(?:\.\d+)?)\s*(?:±|\+\/?-)\s*(\d+(?:\.\d+)?)$/);
+    if (m) {
+      var mu = +m[1], sd = +m[2];
+      return sd > 0 ? { tipo: "normal", media: mu, sigma: sd } : { tipo: "fijo", valor: mu };
+    }
+    m = t.match(/^([+-]?\d+(?:\.\d+)?)\s*(?:-|–|—|a)\s*([+-]?\d+(?:\.\d+)?)$/);
     if (m) {
       var a = Math.min(+m[1], +m[2]), b = Math.max(+m[1], +m[2]);
-      if (!(b > a)) return a > 0 ? { tipo: "fijo", valor: a } : null;
+      if (a === b) return { tipo: "fijo", valor: a };
       return modoRango === "normal" ? { tipo: "normal", media: (a + b) / 2, sigma: (b - a) / 4 } : { tipo: "uniforme", min: a, max: b };
     }
-    m = t.match(/^(\d+(?:\.\d+)?)$/);
-    if (m && +m[1] > 0) return { tipo: "fijo", valor: +m[1] };
-    return null;
+    return /^[+-]?\d+(?:\.\d+)?$/.test(t) ? { tipo: "fijo", valor: +t } : null;
   }
 
   // Edad de un evento acotada por las muestras: el evento es más joven que toda
@@ -390,7 +412,7 @@
         var hi = d.tipo === "uniforme" ? d.max : d.tipo === "normal" ? d.media + 2 * d.sigma : d.valor;
         return { fuente: "manual", texto: evento.edadManual.trim(), min: lo, max: hi, abajo: [], arriba: [], avisos: avisos };
       }
-      avisos.push("No pude leer la edad escrita a mano; uso las muestras.");
+      avisos.push("No pude leer la edad escrita a mano; uso las muestras. Escribe años AP calibrados y los miles sin separador, por ejemplo 1200-1350 o 1280 ± 40.");
     }
     var k = indiceUnidad(p, evento.unidadInferior);
     if (k < 0) return { fuente: "ninguna", texto: "", abajo: [], arriba: [], avisos: avisos.concat(["Elige la unidad más joven que deforma el evento."]) };
@@ -415,7 +437,7 @@
       r.inconsistente = true; return r;
     }
     if (joven < 0) r.avisos.push("El límite joven cae después de 1950 (" + Math.round(joven) + " AP).");
-    r.texto = Math.max(0, Math.round(joven)) + "-" + Math.round(viejo);
+    r.texto = Math.round(joven) + "-" + Math.round(viejo);
     return r;
   }
 
@@ -512,6 +534,7 @@
       var e = edadesParaCalculadora(p);
       if (e.lineas.length < 2) return null;
       d["e-edades"] = e.lineas.join("\n");
+      d["e-orden"] = "lista"; // el orden sale de la estratigrafía, no de las edades
       panel = "recurrencia";
     }
     return base + "#d=" + base64url({ v: 1, d: d, p: panel });
@@ -644,7 +667,7 @@
     verticeCercano: verticeCercano, puntoSobreLinea: puntoSobreLinea, ajustarRejilla: ajustarRejilla, elementoEn: elementoEn,
     semejanza: semejanza, aplicarSemejanza: aplicarSemejanza, invertirSemejanza: invertirSemejanza, matrizFotoSVG: matrizFotoSVG,
     indiceUnidad: indiceUnidad, eventosOrdenados: eventosOrdenados, codigosEventos: codigosEventos,
-    edadMuestra: edadMuestra, leerEdad: leerEdad, edadEvento: edadEvento, resumenEvidencias: resumenEvidencias,
+    edadMuestra: edadMuestra, leerEdad: leerEdad, huella: huella, marcarRespaldo: marcarRespaldo, respaldoPendiente: respaldoPendiente, edadEvento: edadEvento, resumenEvidencias: resumenEvidencias,
     separacion: separacion, eventosQueAfectan: eventosQueAfectan, desplazamientoPorEvento: desplazamientoPorEvento,
     base64url: base64url, leerBase64url: leerBase64url, edadesParaCalculadora: edadesParaCalculadora, enlaceCalculadora: enlaceCalculadora,
     oxcal: oxcal, csvMuestras: csvMuestras, csvEventos: csvEventos

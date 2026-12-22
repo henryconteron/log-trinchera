@@ -24,7 +24,7 @@ La pestaña **Método** explica las convenciones, los cálculos y sus límites, 
 node tests/pruebas.js
 ```
 
-121 comprobaciones del modelo y la figura: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV y SVG bien formado. Con `CALCULADORA=../calculadora-paleosismica` compara además el lector de edades con el de la calculadora.
+137 comprobaciones del modelo y la figura: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV y SVG bien formado. Con `CALCULADORA=../calculadora-paleosismica` compara además el lector de edades con el de la calculadora.
 
 ```
 node tests/cache.js

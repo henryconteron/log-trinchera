@@ -111,11 +111,15 @@ igual(L.leerEdad("1350-1200"), { tipo: "uniforme", min: 1200, max: 1350 }, "rang
 igual(L.leerEdad("1200 a 1350", "normal"), { tipo: "normal", media: 1275, sigma: 37.5 }, "rango normal");
 igual(L.leerEdad("1300"), { tipo: "fijo", valor: 1300 }, "fijo");
 igual(L.leerEdad("hola"), null, "texto");
-igual(L.leerEdad("0"), null, "cero");
+igual(L.leerEdad("0"), { tipo: "fijo", valor: 0 }, "0 AP es 1950");
+igual(L.leerEdad("-50"), { tipo: "fijo", valor: -50 }, "edad posterior a 1950");
+igual(L.leerEdad("-20-150"), { tipo: "uniforme", min: -20, max: 150 }, "rango que cruza 1950");
+igual(L.leerEdad("1200-1350 cal BP"), { tipo: "uniforme", min: 1200, max: 1350 }, "cal BP");
+["1.200", "1.200 ± 50", "1.200-1.350", "12.500", "1650 ± 30 BP", "1250 BP", "AD 1797", "1200,5"].forEach(t => igual(L.leerEdad(t), null, "no se adivina «" + t + "»"));
 const rutaCalc = process.env.CALCULADORA;
 if (rutaCalc) {
   const P = require(path.resolve(rutaCalc, "js/calc.js"));
-  ["1250 ± 50", "1250+-50", "1350–1200", "1200 a 1350", "1300", "0", "x", "12.5", "100-100", "5 ± 0"].forEach(s => {
+  ["1250 ± 50", "1250+-50", "1350–1200", "1200 a 1350", "1300", "0", "x", "12.5", "100-100", "5 ± 0", "-50", "-20-150", "−30", "1.200", "1.200 ± 50", "1200 cal BP", "1200-1350 cal AP", "1650 ± 30 BP", "1200,5", "AD 1797", ""].forEach(s => {
     ["uniforme", "normal"].forEach(m => igual(L.leerEdad(s, m), P.leerEdad(s, m), "igual que la calculadora: " + s));
   });
   console.log("Comparado con la calculadora en " + rutaCalc);
@@ -189,7 +193,19 @@ const url = L.enlaceCalculadora(ej);
 verdad(url.indexOf("https://henryconteron.github.io/calculadora-paleosismica/#d=") === 0, "base del enlace");
 const carga = url.split("#d=")[1];
 verdad(!/[+/=]/.test(carga), "base64url sin + / =");
-igual(L.leerBase64url(carga), { v: 1, d: { "e-edades": "795-1610\n2380-3824" }, p: "recurrencia" }, "carga de edades");
+igual(L.leerBase64url(carga), { v: 1, d: { "e-edades": "795-1610\n2380-3824", "e-orden": "lista" }, p: "recurrencia" }, "carga de edades, con el orden estratigráfico");
+// Un evento que puede ser posterior a 1950 no se recorta a 0 AP.
+const joven = L.normalizar(JSON.parse(JSON.stringify(ej)));
+joven.elementos.filter(m => m.codigo === "M-1").forEach(m => { m.metodo = "14C"; m.calMin = -20; m.calMax = 60; });
+igual(L.edadEvento(joven, L.eventosOrdenados(joven)[0]).texto, "-20-1610", "límite joven posterior a 1950");
+// Respaldo: abrir y guardar no cuenta como cambio; editar sí.
+const rs = L.normalizar(JSON.parse(JSON.stringify(ej)));
+igual(L.respaldoPendiente(rs), "Sin respaldo", "log sin exportar");
+igual(L.respaldoPendiente(L.proyectoNuevo()), "", "un log vacío no pide respaldo");
+L.marcarRespaldo(rs); rs.modificado = "2030-01-01T00:00:00Z";
+igual(L.respaldoPendiente(L.normalizar(JSON.parse(JSON.stringify(rs)))), "", "respaldado, aunque se vuelva a guardar");
+rs.elementos[0].puntos ? rs.elementos[0].puntos[0][0] += 0.01 : rs.elementos[0].x += 0.01;
+verdad(/^Cambios sin respaldar desde el /.test(L.respaldoPendiente(rs)), "un cambio de 1 cm pide respaldo");
 const url2 = L.enlaceCalculadora(ej, { que: "desplazamiento", d: 0.70004, s: 0.0707107 });
 igual(L.leerBase64url(url2.split("#d=")[1]), { v: 1, d: { "k-d": "0.7", "k-d-s": "0.071", "k-tipo": "N" }, p: "campo" }, "carga de desplazamiento");
 igual(L.enlaceCalculadora(ej, { que: "desplazamiento", d: 0 }), null, "sin desplazamiento");

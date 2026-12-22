@@ -146,8 +146,10 @@ let ok = 0; const bien = (c, m) => { assert.ok(c, m); ok++; console.log("  ✓ "
 
   // 11. Exportar SVG, PNG, JSON y CSV.
   await clic(".pestanas [data-panel='exportar']"); await espera(200);
+  bien(/Sin respaldo/.test(await pg.$eval("#panel", e => e.textContent)), "avisa que el log no tiene respaldo");
   for (const a of ["exp-svg", "exp-png", "exp-json", "exp-csv-e"]) { await clic("[data-accion='" + a + "']"); await espera(1500); }
   const archivos = fs.readdirSync(descargas);
+  bien(/Este log está respaldado/.test(await pg.$eval("#panel", e => e.textContent)), "al exportar el .json queda respaldado");
   ["svg", "png", "json", "eventos.csv"].forEach(ext => bien(archivos.some(f => f.endsWith(ext)), "descarga ." + ext));
   const png = fs.readFileSync(path.join(descargas, archivos.find(f => f.endsWith(".png"))));
   const ancho = png.readUInt32BE(16), alto = png.readUInt32BE(20);

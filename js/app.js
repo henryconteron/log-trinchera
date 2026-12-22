@@ -75,7 +75,7 @@
     try { localStorage.setItem("lt-ultimo", E.p.id); } catch (e) { /* nada */ }
     return A.guardarProyecto(JSON.parse(JSON.stringify(E.p))).then(function () {
       var h = new Date();
-      $("t-estado").textContent = (A.esPersistente() ? "Guardado en este equipo · " : "Sin guardado permanente (modo privado) · ") + h.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+      $("t-estado").textContent = (A.esPersistente() ? "Guardado en este equipo · " : "Sin guardado permanente (modo privado) · ") + h.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + (L.respaldoPendiente(E.p) ? " · sin respaldo" : "");
     }).catch(function (err) { $("t-estado").textContent = "No se pudo guardar: " + (err && err.message || err); });
   }
   // Después de un cambio en el proyecto.
@@ -620,7 +620,7 @@
       "proy-nuevo": function () { guardar().then(function () { abrirProyecto(L.proyectoNuevo()); abrirPanel("datos"); toast("Proyecto nuevo. Define el tamaño de la rejilla."); }); },
       "proy-ejemplo": function () { guardar().then(function () { abrirProyecto(L.ejemplo()); cerrarPanel(); toast("Ejemplo con datos inventados."); }); },
       "proy-abrir": function () { guardar().then(function () { return A.leerProyecto(id); }).then(function (p) { if (p) { abrirProyecto(L.normalizar(p)); cerrarPanel(); } }); },
-      "proy-duplicar": function () { A.leerProyecto(id).then(function (p) { var q = L.normalizar(p); q.id = L.nuevoId("p"); q.nombre += " (copia)"; if (q.foto) q.foto = null; return A.guardarProyecto(q); }).then(renderPanel); },
+      "proy-duplicar": function () { A.leerProyecto(id).then(function (p) { var q = L.normalizar(p); q.id = L.nuevoId("p"); q.nombre += " (copia)"; q.respaldo = null; if (q.foto) q.foto = null; return A.guardarProyecto(q); }).then(renderPanel); },
       "proy-borrar": function () {
         if (!confirm("¿Borrar este proyecto de este equipo? No se puede deshacer.")) return;
         A.leerProyecto(id).then(function (p) { if (p && p.foto) A.borrarFoto(p.foto.clave); return A.borrarProyecto(id); }).then(function () {
@@ -737,7 +737,7 @@
     var ox = L.oxcal(E.p);
     h.push("<h3>Modelo bayesiano en OxCal</h3><p class='nota'>Secuencia con las unidades en orden y cada evento como fecha sin datar (Lienkaemper y Bronk Ramsey, 2009). Pégalo en OxCal Online, revisa la curva de calibración y luego copia las curvas de los eventos a la calculadora.</p>" +
       ox.avisos.map(function (a) { return "<p class='aviso'>" + esc(a) + "</p>"; }).join("") +
-      "<pre class='codigo-bloque'>" + esc(ox.texto) + "</pre><div class='acciones'><button class='boton chico' type='button' data-accion='oxcal-copiar'>Copiar</button><button class='boton chico' type='button' data-accion='oxcal-bajar'>Descargar .oxcal</button></div>");
+      "<pre class='codigo-bloque' tabindex='0' role='region' aria-label='Código para OxCal'>" + esc(ox.texto) + "</pre><div class='acciones'><button class='boton chico' type='button' data-accion='oxcal-copiar'>Copiar</button><button class='boton chico' type='button' data-accion='oxcal-bajar'>Descargar .oxcal</button></div>");
     return h.join("");
   }
 
@@ -848,7 +848,7 @@
       (navigator.canShare ? "<button class='boton' type='button' data-accion='exp-compartir'>Compartir PNG</button>" : "") + "</div>" +
       "<p class='nota'>El PDF sale del diálogo de impresión del navegador (Guardar como PDF), con la página del tamaño de la figura para que conserve la escala. El SVG se edita en Inkscape o Illustrator.</p>");
     h.push("<h3>Datos</h3><div class='acciones'><button class='boton' type='button' data-accion='exp-json'>Proyecto (.json)</button><button class='boton' type='button' data-accion='exp-csv-m'>Muestras (.csv)</button><button class='boton' type='button' data-accion='exp-csv-e'>Eventos (.csv)</button><button class='boton' type='button' data-accion='oxcal-bajar'>OxCal (.oxcal)</button></div>" +
-      "<p class='nota'>El .json guarda todo el log (con la foto, si hay) y se abre en otro equipo desde Proyectos › Importar. Sirve de respaldo.</p>");
+      "<p class='nota'>El .json guarda todo el log (con la foto, si hay) y se abre en otro equipo desde Proyectos › Importar. Sirve de respaldo.</p>" + (L.respaldoPendiente(E.p) ? "<p class='aviso'>" + esc(L.respaldoPendiente(E.p)) + ".</p>" : "<p class='nota'>Este log está respaldado.</p>"));
     return h.join("");
   }
   E.exp = { escala: 20, dpi: 300, edades: true, foto: false };
@@ -925,9 +925,13 @@
   }
   function exportarJSON() {
     fotoDataURL().then(function (href) {
+      var completa = !E.p.foto || !!href;
+      if (completa) L.marcarRespaldo(E.p);
       var o = L.normalizar(E.p);
       if (href && o.foto) o.fotoDatos = href;
       descargar(nombreArchivo("json"), new Blob([JSON.stringify(o, null, 1)], { type: "application/json" }));
+      if (!completa) toast("El archivo salió sin la foto de fondo, que no se pudo leer. El log sigue sin respaldo completo.", 6000);
+      guardar(); if (E.panel) renderPanel();
     });
   }
   $("panel").insertAdjacentHTML("afterend", "<input type='file' id='f-importar' accept='application/json,.json' hidden><input type='file' id='f-archivo' accept='image/*' hidden>");
@@ -943,7 +947,7 @@
           p.foto.clave = "foto-" + p.id;
           return fetch(crudo.fotoDatos).then(function (r) { return r.blob(); }).then(function (b) { return A.guardarFoto(p.foto.clave, b); });
         } else if (p.foto) p.foto = null;
-      }).then(function () { return A.guardarProyecto(p); }).then(function () { abrirProyecto(p); cerrarPanel(); toast("Proyecto importado."); });
+      }).then(function () { L.marcarRespaldo(p); return A.guardarProyecto(p); }).then(function () { abrirProyecto(p); cerrarPanel(); toast("Proyecto importado."); });
     }).catch(function (e) { toast("No se pudo importar: " + e.message, 5000); });
   });
 
@@ -963,6 +967,7 @@
         el.className = ""; el.innerHTML = lista.map(function (p) {
           var n = (p.elementos || []).length, actual = E.p && p.id === E.p.id;
           return "<div class='tarjeta" + (actual ? " sel" : "") + "'><div class='fila'><div class='crece'><b>" + esc(p.nombre) + "</b><div class='nota' style='margin:0'>" + esc([p.sitio, p.fecha].filter(Boolean).join(" · ")) + " · " + n + " elementos" + (actual ? " · abierto" : "") + "</div></div></div>" +
+            (L.respaldoPendiente(p) ? "<p class='aviso'>" + esc(L.respaldoPendiente(p)) + ". " + (actual ? "Exporta el .json para no perderlo." : "Ábrelo y exporta el .json.") + "</p>" : "") +
             "<div class='acciones'>" + (actual ? "" : "<button class='boton chico primario' type='button' data-accion='proy-abrir' data-id='" + p.id + "'>Abrir</button>") +
             "<button class='boton chico' type='button' data-accion='proy-duplicar' data-id='" + p.id + "'>Duplicar</button><button class='boton chico peligro' type='button' data-accion='proy-borrar' data-id='" + p.id + "'>Borrar</button></div></div>";
         }).join("") || "<div class='vacio'>No hay proyectos guardados.</div>";
@@ -994,6 +999,7 @@
   }).then(function (p) {
     if (p) abrirProyecto(p);
     else { abrirProyecto(L.proyectoNuevo()); abrirPanel("proyectos"); }
+    if (p && L.respaldoPendiente(E.p)) toast(L.respaldoPendiente(E.p) + ". Exporta el .json en Exportar › Datos: si se borran los datos del navegador, el log se pierde.", 7000);
     if (!A.esPersistente()) toast("Este navegador no deja guardar (modo privado): exporta el .json antes de cerrar.", 6000);
   });
 
