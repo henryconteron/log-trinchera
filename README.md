@@ -27,6 +27,12 @@ node tests/pruebas.js
 121 comprobaciones del modelo y la figura: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV y SVG bien formado. Con `CALCULADORA=../calculadora-paleosismica` compara además el lector de edades con el de la calculadora.
 
 ```
+node tests/cache.js
+```
+
+Comprueba que el trabajador de servicio borra solo sus propias cachés: otras aplicaciones del mismo dominio guardan ahí su copia sin conexión.
+
+```
 npx http-server -p 8123 .
 npx http-server -p 8124 ../calculadora-paleosismica
 NODE_PATH=/ruta/a/node_modules CALC_URL=http://127.0.0.1:8124/ node tests/interfaz.js

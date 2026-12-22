@@ -1,5 +1,7 @@
 /* Log de trinchera: trabajador de servicio para usar la página sin conexión. */
-var VERSION = "log-trinchera-v1";
+// Las páginas del mismo dominio comparten el almacén de cachés: aquí solo se tocan las que empiezan por PREFIJO.
+var PREFIJO = "log-trinchera-";
+var VERSION = PREFIJO + "v2";
 var ARCHIVOS = [
   "./", "index.html", "manifest.webmanifest", "css/estilo.css",
   "js/modelo.js", "js/dibujo.js", "js/almacen.js", "js/metodo.js", "js/app.js",
@@ -10,7 +12,7 @@ self.addEventListener("install", function (e) {
 });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(ks.filter(function (k) { return k.indexOf(PREFIJO) === 0 && k !== VERSION; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 // Primero la red (para recibir versiones nuevas) y, sin conexión, la copia guardada.
