@@ -1,15 +1,15 @@
 /*
  * Log de trinchera: modelo de datos y cálculos.
- * Funciones puras, sin dependencias. Navegador: window.Log. Node: module.exports.
+ * Funciones puras. Usa vendor/nucleo/nucleo.js. Navegador: window.Log. Node: module.exports.
  *
  * Coordenadas del log: x (m) a lo largo de la pared, z (m) hacia arriba.
  * Edades en años AP (antes de 1950), como la calculadora paleosísmica.
  * Orden estratigráfico: unidades[0] es la más joven (arriba); eventos E1 = el más reciente.
  */
 (function (raiz, fabrica) {
-  if (typeof module === "object" && module.exports) module.exports = fabrica();
-  else raiz.Log = fabrica();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = fabrica(require("../vendor/nucleo/nucleo.js"));
+  else raiz.Log = fabrica(raiz.Nucleo);
+})(typeof self !== "undefined" ? self : this, function (N) {
   "use strict";
 
   var FORMATO = "log-trinchera", VERSION = 1;
@@ -72,6 +72,12 @@
     return (prefijo || "x") + Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
   }
   function num(v, defecto) { var n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v; return typeof n === "number" && isFinite(n) ? n : defecto; }
+  /* Lo que se escribe en un campo numérico. Admite la unidad al final (45°, 2500 cal BP) y da NaN si solo se entiende
+     una parte. En las edades «1.200» puede ser mil doscientos o 1,2 años: tampoco se adivina. */
+  function leerCampo(texto, esEdad) {
+    var t = String(texto == null ? "" : texto).trim().replace(esEdad ? /\s*(?:(?:cal\.?\s*)?(?:BP|AP)\.?|años?)$/i : /\s*[°º]$/, "");
+    return esEdad && N.pareceMiles(t) ? NaN : N.numero(t);
+  }
   function txt(v, defecto) { return typeof v === "string" ? v : (v == null ? (defecto || "") : String(v)); }
   function redondear(x, d) { var f = Math.pow(10, d || 0); return Math.round(x * f) / f; }
 
@@ -585,8 +591,7 @@
   }
 
   // ---------------------------------------------------------------- CSV
-  function celda(v) { var s = v == null ? "" : String(v); return /[",\n;]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s; }
-  function csv(filas) { return filas.map(function (f) { return f.map(celda).join(","); }).join("\n") + "\n"; }
+  var csv = N.csv;
   function csvMuestras(p) {
     var u = {}; p.unidades.forEach(function (x) { u[x.id] = x.codigo; });
     var filas = [["codigo", "metodo", "material", "laboratorio", "unidad", "x_m", "z_m", "edad", "sigma", "cal_min_AP", "cal_max_AP", "excluida", "nota"]];
@@ -667,7 +672,7 @@
     verticeCercano: verticeCercano, puntoSobreLinea: puntoSobreLinea, ajustarRejilla: ajustarRejilla, elementoEn: elementoEn,
     semejanza: semejanza, aplicarSemejanza: aplicarSemejanza, invertirSemejanza: invertirSemejanza, matrizFotoSVG: matrizFotoSVG,
     indiceUnidad: indiceUnidad, eventosOrdenados: eventosOrdenados, codigosEventos: codigosEventos,
-    edadMuestra: edadMuestra, leerEdad: leerEdad, huella: huella, marcarRespaldo: marcarRespaldo, respaldoPendiente: respaldoPendiente, edadEvento: edadEvento, resumenEvidencias: resumenEvidencias,
+    edadMuestra: edadMuestra, leerEdad: leerEdad, leerCampo: leerCampo, huella: huella, marcarRespaldo: marcarRespaldo, respaldoPendiente: respaldoPendiente, edadEvento: edadEvento, resumenEvidencias: resumenEvidencias,
     separacion: separacion, eventosQueAfectan: eventosQueAfectan, desplazamientoPorEvento: desplazamientoPorEvento,
     base64url: base64url, leerBase64url: leerBase64url, edadesParaCalculadora: edadesParaCalculadora, enlaceCalculadora: enlaceCalculadora,
     oxcal: oxcal, csvMuestras: csvMuestras, csvEventos: csvEventos

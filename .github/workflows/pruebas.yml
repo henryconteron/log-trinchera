@@ -20,6 +20,7 @@ jobs:
           node-version: 22
       - name: Cálculo
         run: |
+          node tests/nucleo.cjs
           node tests/pruebas.js
           node tests/cache.js
       - uses: actions/checkout@v7

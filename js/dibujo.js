@@ -1,20 +1,18 @@
 /*
  * Log de trinchera: dibujo SVG del log, en pantalla y como figura para exportar.
  * Funciones puras que devuelven texto SVG. Navegador: window.Dibujo. Node: module.exports.
- * Necesita el modelo (window.Log o require("./modelo.js")).
+ * Necesita el modelo (window.Log o require("./modelo.js")) y vendor/nucleo/nucleo.js.
  */
 (function (raiz, fabrica) {
-  if (typeof module === "object" && module.exports) module.exports = fabrica(require("./modelo.js"));
-  else raiz.Dibujo = fabrica(raiz.Log);
-})(typeof self !== "undefined" ? self : this, function (L) {
+  if (typeof module === "object" && module.exports) module.exports = fabrica(require("./modelo.js"), require("../vendor/nucleo/nucleo.js"));
+  else raiz.Dibujo = fabrica(raiz.Log, raiz.Nucleo);
+})(typeof self !== "undefined" ? self : this, function (L, N) {
   "use strict";
 
   var COLORES_EVENTO = ["#d1495b", "#2e86ab", "#e09f3e", "#6a4c93", "#2a9d8f", "#c0397a", "#4c956c", "#8d6a9f"];
   var TINTA = "#262321", FALLA = "#b3261e";
 
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
+  var esc = N.esc;
   function f(x) { return (Math.round(x * 100) / 100).toString(); }
 
   // Tramados litológicos propios (inspirados en FGDC-STD-013-2006, sección 37).

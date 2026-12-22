@@ -269,4 +269,10 @@ const fig50 = D.figura(ej, { escala: 50 });
 verdad(+fig50.match(/width='([\d.]+)mm'/)[1] < w, "a 1:50 la figura es más chica");
 verdad(bienFormado(D.figura(L.proyectoNuevo(), {})), "figura de proyecto vacío");
 
+// ---------------------------------------------------------------- campos escritos a mano
+[["1200", 1200], ["1200,5", 1200.5], ["2500 cal BP", 2500], ["2500 BP", 2500], ["-20", -20], ["0", 0]].forEach(function (c) { verdad(L.leerCampo(c[0], true) === c[1], "edad «" + c[0] + "»"); });
+["1.200", "1,200", "1.200,5", "1 200", "2500 ± 30", "abc"].forEach(function (t) { verdad(isNaN(L.leerCampo(t, true)), "edad «" + t + "» no se adivina"); });
+[["45°", 45], ["-1.072", -1.072], ["-77,803", -77.803]].forEach(function (c) { verdad(L.leerCampo(c[0]) === c[1], "campo «" + c[0] + "»"); });
+["45-5", "5 m", "1.200,5"].forEach(function (t) { verdad(isNaN(L.leerCampo(t)), "campo «" + t + "» se rechaza"); });
+
 console.log(ok + " comprobaciones OK");

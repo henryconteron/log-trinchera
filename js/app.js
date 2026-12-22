@@ -472,7 +472,7 @@
     var cx = $("c-x"); if (cx) cx.focus();
   }
   function calibrarPunto() {
-    var x = L.num($("c-x").value, NaN), z = L.num($("c-z").value, NaN);
+    var x = L.leerCampo($("c-x").value), z = L.leerCampo($("c-z").value);
     if (!isFinite(x) || !isFinite(z)) { toast("Escribe x y z en metros."); return; }
     var c = E.calib, ult = c.puntos[c.puntos.length - 1]; ult.q = [x, z];
     if (c.puntos.length < 2) { c.paso = "tocar"; contexto(); avisoLienzo("Ahora un segundo punto, lo más lejos posible del primero."); return; }
@@ -511,7 +511,7 @@
   function cab(titulo, extra) { return "<div class='cab-panel'><h2>" + titulo + "</h2><div class='fila'>" + (extra || "") + "<button class='boton chico' type='button' data-accion='cerrar'>Cerrar</button></div></div>"; }
   function campo(et, html, ancho) { return "<label class='campo" + (ancho ? " ancho" : "") + "'>" + esc(et) + html + "</label>"; }
   function inp(obj, c, valor, tipo, extra) {
-    var t = tipo === "num" ? " inputmode='decimal'" : "";
+    var t = tipo === "num" || tipo === "anios" ? " inputmode='decimal'" : "";
     return "<input data-o='" + obj + "' data-c='" + c + "' data-t='" + (tipo || "txt") + "' value='" + esc(valor == null ? "" : valor) + "'" + t + (extra || "") + ">";
   }
   function sel(obj, c, html, extra) { return "<select data-o='" + obj + "' data-c='" + c + "' data-t='txt'" + (extra || "") + ">" + html + "</select>"; }
@@ -534,12 +534,20 @@
   function despuesPanel() {
     var raiz = $("panel");
     raiz.querySelectorAll("[data-o]").forEach(function (el) {
+      var dueño = objeto(el.getAttribute("data-o")), previo = dueño ? dueño[el.getAttribute("data-c")] : "";
       el.addEventListener("focus", function () { antesCampo = instantanea(); });
       var aplicar = function (final) {
         var o = objeto(el.getAttribute("data-o")); if (!o) return;
         var c = el.getAttribute("data-c"), t = el.getAttribute("data-t"), v;
         if (t === "bool") v = el.checked;
-        else if (t === "num") { v = el.value.trim() === "" ? "" : L.num(el.value, ""); if (v === "" && el.value.trim() !== "" && !final) return; }
+        else if (t === "num" || t === "anios") {
+          v = el.value.trim() === "" ? "" : L.leerCampo(el.value, t === "anios");
+          if (v !== "" && !isFinite(v)) {
+            if (!final) return;
+            toast("No guardé «" + el.value.trim() + "». " + (t === "anios" ? "Escribe solo el número y sin separador de miles: 1200." : "Escribe solo el número, por ejemplo 12,5."), 6000);
+            v = previo; el.value = v == null ? "" : v;
+          }
+        }
         else if (t === "int") v = el.value === "" ? null : parseInt(el.value, 10);
         else v = el.value;
         if (el.getAttribute("data-o") === "rej" && (v === "" || !isFinite(v))) return;
@@ -547,6 +555,7 @@
         if (E.p.rejilla.x1 <= E.p.rejilla.x0 || E.p.rejilla.z1 <= E.p.rejilla.z0 || !(E.p.rejilla.dx > 0) || !(E.p.rejilla.dz > 0)) { if (final) toast("Revisa la rejilla: los límites o el paso no son válidos."); return; }
         redibujarLuego(); guardarLuego(); cabecera();
         if (final) {
+          previo = v;
           if (antesCampo) { confirmar(antesCampo); antesCampo = instantanea(); }
           if (el.hasAttribute("data-rehacer")) renderPanelConservandoScroll();
           else actualizarCalculos();
@@ -752,8 +761,8 @@
     return "<div class='rejilla-campos'>" +
       campo("Código", inp(o, "codigo", m.codigo, "txt", " data-rehacer")) + campo("Método", sel(o, "metodo", opciones(L.METODOS, m.metodo), " data-rehacer")) +
       campo("Unidad", sel(o, "unidad", opcionesUnidades(m.unidad, "Sin unidad"))) + campo("Material", inp(o, "material", m.material, "txt", " placeholder='carbón, suelo, arena…'")) +
-      (m.metodo !== "otro" ? campo(osl ? "Edad (años antes del muestreo)" : "Edad 14C (años AP)", inp(o, "edad", m.edad, "num")) + campo("± 1σ (años)", inp(o, "sigma", m.sigma, "num")) : "") +
-      (!osl ? campo("Calibrada 2σ: desde (cal AP)", inp(o, "calMin", m.calMin, "num")) + campo("hasta (cal AP)", inp(o, "calMax", m.calMax, "num")) : "") +
+      (m.metodo !== "otro" ? campo(osl ? "Edad (años antes del muestreo)" : "Edad 14C (años AP)", inp(o, "edad", m.edad, "anios")) + campo("± 1σ (años)", inp(o, "sigma", m.sigma, "anios")) : "") +
+      (!osl ? campo("Calibrada 2σ: desde (cal AP)", inp(o, "calMin", m.calMin, "anios")) + campo("hasta (cal AP)", inp(o, "calMax", m.calMax, "anios")) : "") +
       campo("Laboratorio / n.º", inp(o, "laboratorio", m.laboratorio)) + "</div>" +
       chk(o, "excluir", m.excluir, "Excluir de los cálculos (p. ej. carbón retrabajado)") +
       "<div data-calc-muestra='" + m.id + "'>" + edadMuestraHTML(m) + "</div>" +
