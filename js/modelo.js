@@ -187,6 +187,8 @@
         b.unidad = idsU.indexOf(e.unidad) >= 0 ? e.unidad : "";
         b.excluir = !!e.excluir;
       }
+      // Anotada en una ficha y todavía sin lugar en el dibujo. La clave solo existe si es cierta, para no cambiar la huella de los logs anteriores.
+      if ((e.tipo === "muestra" || e.tipo === "separacion") && e.sinUbicar) b.sinUbicar = true;
       return b;
     }).filter(function (e) {
       var min = { contacto: 2, falla: 2, horizonte: 2, unidad: 3, muestra: 1, texto: 1, separacion: 2 }[e.tipo];
@@ -202,6 +204,7 @@
     return r;
   }
 
+  function ubicados(p) { return p.elementos.filter(function (e) { return !e.sinUbicar; }); }
   function serializar(p) { return JSON.stringify(normalizar(p), null, 1); }
   function deserializar(texto) {
     var o = JSON.parse(texto);
@@ -495,7 +498,7 @@
       if (S[k] && S[k - 1]) {
         r.vertical = S[k].v - S[k - 1].v; r.sigma = Math.sqrt(S[k].s * S[k].s + S[k - 1].s * S[k - 1].s);
         if (r.vertical < 0) r.aviso = "Sale negativo: el marcador más antiguo está menos desplazado que el más joven.";
-        if (sen) { r.neto = r.vertical / sen; r.sigmaNeto = r.sigma / sen; }
+        if (sen && p.tipoFalla !== "SS") { r.neto = r.vertical / sen; r.sigmaNeto = r.sigma / sen; }
       }
       res.push(r);
     });
@@ -597,7 +600,7 @@
     var filas = [["codigo", "metodo", "material", "laboratorio", "unidad", "x_m", "z_m", "edad", "sigma", "cal_min_AP", "cal_max_AP", "excluida", "nota"]];
     p.elementos.forEach(function (m) {
       if (m.tipo !== "muestra") return;
-      filas.push([m.codigo, m.metodo, m.material, m.laboratorio, u[m.unidad] || "", redondear(m.puntos[0][0], 3), redondear(m.puntos[0][1], 3),
+      filas.push([m.codigo, m.metodo, m.material, m.laboratorio, u[m.unidad] || "", m.sinUbicar ? "" : redondear(m.puntos[0][0], 3), m.sinUbicar ? "" : redondear(m.puntos[0][1], 3),
         m.edad, m.sigma, m.calMin, m.calMax, m.excluir ? "si" : "", m.nota]);
     });
     return csv(filas);
@@ -665,7 +668,7 @@
   return {
     FORMATO: FORMATO, VERSION: VERSION, CALCULADORA: CALCULADORA,
     LITOLOGIAS: LITOLOGIAS, TIPOS_UNIDAD: TIPOS_UNIDAD, CERTEZAS: CERTEZAS, EVIDENCIAS: EVIDENCIAS, METODOS: METODOS,
-    buscar: buscar, nuevoId: nuevoId, num: num, redondear: redondear,
+    ubicados: ubicados, buscar: buscar, nuevoId: nuevoId, num: num, redondear: redondear,
     proyectoNuevo: proyectoNuevo, normalizar: normalizar, serializar: serializar, deserializar: deserializar, ejemplo: ejemplo,
     dist: dist, distPuntoSegmento: distPuntoSegmento, distPuntoPolilinea: distPuntoPolilinea, longitud: longitud, area: area,
     centroide: centroide, puntoEnPoligono: puntoEnPoligono, puntoEtiqueta: puntoEtiqueta, simplificar: simplificar,

@@ -66,6 +66,7 @@
   // Contenido del log en coordenadas de dibujo: x·k, −z·k.
   // op: { k, u (unidad de trazo), pre (prefijo de ids), foto: {href}, seleccion, manijas, rejilla (bool), etiquetasRejilla (bool) }
   function contenido(p, op) {
+    p = Object.assign({}, p, { elementos: L.ubicados(p) });
     var k = op.k, u = op.u, pre = op.pre || "", g = p.rejilla, out = [];
     var unidades = {}; p.unidades.forEach(function (x) { unidades[x.id] = x; });
     var cod = L.codigosEventos(p);
@@ -222,6 +223,7 @@
 
   // Elementos de la leyenda que aparecen en el log.
   function leyenda(p, op) {
+    p = Object.assign({}, p, { elementos: L.ubicados(p) });
     var u = 0.25, items = [], usadas = {}, k = 1;
     p.elementos.forEach(function (e) { if (e.tipo === "unidad") usadas[e.unidad] = true; });
     p.unidades.forEach(function (un) {
@@ -256,5 +258,68 @@
     return items;
   }
 
-  return { contenido: contenido, figura: figura, leyenda: leyenda, patrones: patrones, esc: esc, COLORES_EVENTO: COLORES_EVENTO, colorEvento: colorEvento };
+  // ---------------------------------------------------------------- corte esquemático
+  // Las unidades en orden, la falla hasta la unidad más joven que rompe cada evento y las muestras en su unidad.
+  // No está a escala: los espesores son iguales y el salto solo cuenta cuántos eventos cortan cada unidad.
+  // op: { w, h, u (tamaño del texto y los símbolos), pre, marcada (id de la unidad resaltada), tocable, muestra (id resaltada), eventos: false para ocultarlos }
+  function corte(p, op) {
+    var W = op.w || 360, H = op.h || 300, u = op.u || 1.5, pre = op.pre || "c-", n = p.unidades.length, out = [], cod = L.codigosEventos(p);
+    var cielo = op.cielo == null ? H * 0.12 : op.cielo;
+    if (!n) return "";
+    var evs = L.eventosOrdenados(p).filter(function (e) { return L.indiceUnidad(p, e.unidadInferior) >= 0; });
+    var veces = p.unidades.map(function (x) { return evs.length ? L.eventosQueAfectan(p, x.id) : 0; });
+    var signo = p.tipoFalla === "R" ? -1 : p.tipoFalla === "SS" ? 0 : 1, total = veces[n - 1] || 0;
+    var h0 = (H - cielo) / n, salto = Math.min(H * 0.075, h0 * 0.62 / Math.max(1, evs.length ? Math.max.apply(null, veces.map(function (v, i) { return v - (i ? veces[i - 1] : 0); })) : 1), H * 0.3 / Math.max(1, total));
+    // Con falla inversa el bloque derecho sube: el corte baja un poco para que quepa.
+    var y = []; for (var i = 0; i <= n; i++) y.push(cielo + i * h0);
+    var d = function (i) { return i < n ? signo * salto * veces[i] : signo * salto * total; };
+    var yd = y.map(function (v, i) { return i === n ? Math.max(H, v + d(i)) + 40 : v + d(i); });
+    var yi = y.slice(); yi[n] = H + 40;
+    var xf = function (v) { return W * 0.44 + (v - H * 0.5) * 0.36; };
+    var pol = function (a, x) { return a.map(function (q) { return f(q[0]) + "," + f(q[1]); }).join(" "); };
+    p.unidades.forEach(function (un, i) {
+      var iz = pol([[-10, yi[i]], [xf(yi[i]), yi[i]], [xf(yi[i + 1]), yi[i + 1]], [-10, yi[i + 1]]]);
+      var de = pol([[xf(yd[i]), yd[i]], [W + 10, yd[i]], [W + 10, yd[i + 1]], [xf(yd[i + 1]), yd[i + 1]]]);
+      var forma = function (rel, extra) { return "<polygon points='" + iz + "' fill='" + rel + "' " + (extra || "") + "/><polygon points='" + de + "' fill='" + rel + "' " + (extra || "") + "/>"; };
+      out.push("<g" + (op.tocable ? " data-capa='" + esc(un.id) + "' class='capa'" : "") + ">" + forma(un.color, "stroke='" + un.color + "' stroke-width='.6'") +
+        (un.litologia !== "otra" ? forma("url(#" + pre + "pt-" + un.litologia + ")") : "") + "</g>");
+    });
+    // Contactos y unidad resaltada.
+    p.unidades.forEach(function (un, i) {
+      out.push("<path d='M-10 " + f(yi[i]) + "H" + f(xf(yi[i])) + "M" + f(xf(yd[i])) + " " + f(yd[i]) + "H" + f(W + 10) + "' fill='none' stroke='" + TINTA + "' stroke-width='" + f(0.9 * u) + "' pointer-events='none'/>");
+      if (un.id === op.marcada) out.push("<g fill='none' stroke='#fff' stroke-width='" + f(3 * u) + "' stroke-linejoin='round' pointer-events='none'><polygon points='" + pol([[4, yi[i] + 3], [xf(yi[i]) - 4, yi[i] + 3], [xf(Math.min(H, yi[i + 1])) - 4, Math.min(H, yi[i + 1]) - 3], [4, Math.min(H, yi[i + 1]) - 3]]) + "'/><polygon points='" + pol([[xf(yd[i]) + 5, yd[i] + 3], [W - 4, yd[i] + 3], [W - 4, Math.min(H, yd[i + 1]) - 3], [xf(Math.min(H, yd[i + 1])) + 5, Math.min(H, yd[i + 1]) - 3]]) + "'/></g>");
+    });
+    if (evs.length) {
+      var k = L.indiceUnidad(p, evs[0].unidadInferior), alto = Math.min(yi[k], yd[k]);
+      out.push("<path d='M" + f(xf(alto)) + " " + f(alto) + "L" + f(xf(H + 20)) + " " + f(H + 20) + "' stroke='" + FALLA + "' stroke-width='" + f(3.2 * u) + "' stroke-linecap='round' fill='none' pointer-events='none'/>");
+      if (op.eventos !== false) evs.forEach(function (e) {
+        var i = L.indiceUnidad(p, e.unidadInferior), c = colorEvento(p, e.id), mismos = evs.filter(function (z) { return z.unidadInferior === e.unidadInferior; }).indexOf(e);
+        out.push("<path d='M0 " + f(yi[i]) + "H" + f(xf(yi[i])) + "M" + f(xf(yd[i])) + " " + f(yd[i]) + "H" + f(W) + "' fill='none' stroke='" + c + "' stroke-width='" + f(2.6 * u) + "' pointer-events='none'/>" +
+          "<g transform='translate(" + f(8 * u + mismos * 22 * u) + " " + f(yi[i]) + ")' pointer-events='none'><rect x='" + f(-2 * u) + "' y='" + f(-7 * u) + "' width='" + f(19 * u) + "' height='" + f(14 * u) + "' rx='" + f(7 * u) + "' fill='" + c + "' stroke='#fff' stroke-width='" + f(1.2 * u) + "'/><text x='" + f(7.5 * u) + "' y='" + f(3.6 * u) + "' font-size='" + f(10 * u) + "' font-weight='700' fill='#fff' text-anchor='middle'>" + cod[e.id] + "</text></g>");
+      });
+    }
+    // Con muchas capas finas se rotulan las que caben sin encimarse; la resaltada, siempre.
+    var ultimo = -1e9, im = p.unidades.map(function (x) { return x.id; }).indexOf(op.marcada), fija = im < 0 ? null : (yd[im] + Math.min(H, yd[im + 1])) / 2;
+    function cabe(yc, un) {
+      if (un.id !== op.marcada && (yc - ultimo < 12.5 * u || (fija != null && Math.abs(yc - fija) < 12.5 * u))) return false;
+      ultimo = yc; return true;
+    }
+    // Código de cada unidad a la derecha y muestras en el bloque izquierdo.
+    p.unidades.forEach(function (un, i) {
+      var arr = yd[i], ab = Math.min(H, yd[i + 1]);
+      // Si el bloque hundido la deja fuera del corte, el código va en el otro lado.
+      if (ab - arr <= 9 * u) { var b2 = Math.min(H, yi[i + 1]); if (b2 - yi[i] > 9 * u) out.push(texto(xf((yi[i] + b2) / 2) - 9 * u, (yi[i] + b2) / 2 + 4 * u, un.codigo, 12 * u, "fill='" + TINTA + "' font-weight='700' text-anchor='end' " + halo(u * 1.3) + " pointer-events='none'")); }
+      else if (cabe((arr + ab) / 2, un)) out.push(texto(W - 7 * u, (arr + ab) / 2 + 4 * u, un.codigo, 12 * u, "fill='" + TINTA + "' font-weight='700' text-anchor='end' " + halo(u * 1.3) + " pointer-events='none'"));
+      var ms = p.elementos.filter(function (m) { return m.tipo === "muestra" && m.unidad === un.id; }), ym = (yi[i] + Math.min(H, yi[i + 1])) / 2 + (evs.some(function (e) { return e.unidadInferior === un.id; }) && op.eventos !== false ? 3 * u : 0);
+      var x0 = 34 * u, sitio = Math.max(20, (xf(ym) - x0 - 8 * u) / Math.max(1, ms.length));
+      ms.forEach(function (m, j) {
+        var x = x0 + j * sitio;
+        if (m.id === op.muestra) out.push("<circle cx='" + f(x) + "' cy='" + f(ym) + "' r='" + f(8 * u) + "' fill='#fff' pointer-events='none'/>");
+        out.push("<g pointer-events='none'>" + simboloMuestra(m, x, ym, u * 1.5) + (sitio > 34 * u || ms.length === 1 ? texto(x + 9 * u, ym + 3.6 * u, m.codigo, 10 * u, "fill='" + TINTA + "' font-weight='600' " + halo(u * 1.2)) : "") + "</g>");
+      });
+    });
+    return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 " + W + " " + H + "' preserveAspectRatio='" + (op.encaje || "xMidYMid slice") + "' role='img' aria-label='Corte esquemático: " + n + (n === 1 ? " capa" : " capas") + ", " + evs.length + (evs.length === 1 ? " sismo" : " sismos") + "'><defs>" + patrones(u, pre) + "</defs>" + out.join("") + "</svg>";
+  }
+
+  return { corte: corte, contenido: contenido, figura: figura, leyenda: leyenda, patrones: patrones, esc: esc, COLORES_EVENTO: COLORES_EVENTO, colorEvento: colorEvento };
 });

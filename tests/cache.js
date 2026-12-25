@@ -31,5 +31,11 @@ const actual = vm.runInContext("VERSION", ctx);
   assert.deepStrictEqual(nombres.filter(n => ajenas.includes(n)), ajenas, "conserva las cachés de otras aplicaciones");
   assert.ok(nombres.includes(actual), "conserva la versión actual");
   assert.deepStrictEqual(nombres.filter(n => /^log-trinchera-/.test(n)), [actual], "borra las versiones anteriores propias");
-  console.log("3 comprobaciones de la caché OK");
+  // La página pide exactamente los archivos que se guardan, con el número de esta versión.
+  const raiz = path.join(__dirname, ".."), html = fs.readFileSync(path.join(raiz, "index.html"), "utf8"), v = actual.replace(/^.*-v/, "");
+  const lista = Array.from(vm.runInContext("ARCHIVOS", ctx)), pide = [...html.matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g)].map(m => m[1]);
+  assert.deepStrictEqual(pide.filter(u => !lista.includes(u)), [], "la copia sin conexión tiene todo lo que pide la página");
+  assert.deepStrictEqual(lista.filter(u => /\.(js|css)\b/.test(u) && !u.endsWith("?v=" + v)), [], "mismo número de versión en sw.js e index.html");
+  assert.deepStrictEqual(lista.filter(u => u !== "./" && !fs.existsSync(path.join(raiz, u.split("?")[0]))), [], "los archivos de la lista existen");
+  console.log("6 comprobaciones de la caché OK");
 })().catch(e => { console.error("FALLA:", e.message); process.exit(1); });

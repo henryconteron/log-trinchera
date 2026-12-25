@@ -37,9 +37,10 @@ let ok = 0; const bien = (c, m) => { assert.ok(c, m); ok++; console.log("  ✓ "
   const tocar = async (x, z) => { const [a, b] = await aPantalla(x, z); await pg.touchscreen.tap(a, b); await espera(120); };
 
   // 1. Proyecto nuevo y rejilla.
-  await clic("[data-accion='proy-nuevo']"); await espera(300);
-  bien((await estado()).panel === "datos", "proyecto nuevo abre los datos");
-  await clic(".pestanas [data-panel='']"); await espera(200);
+  await clic("#b-proyectos"); await espera(200);
+  await clic("[data-accion='proy-nuevo']"); await espera(400);
+  bien(await pg.evaluate(() => document.body.dataset.vista) === "inicio", "una trinchera nueva abre el inicio con sus fichas");
+  await clic("[data-ficha='dibujo']"); await espera(300);
 
   // 2. Dibujar una unidad tocando vértices y cerrando en el primero.
   await clic(".herr[data-h='unidad']"); await espera(100);
@@ -121,7 +122,8 @@ let ok = 0; const bien = (c, m) => { assert.ok(c, m); ok++; console.log("  ✓ "
   bien(st.p.id === id && st.p.elementos.length === antes, "al recargar sigue el mismo log");
 
   // 10. Ejemplo, eventos y enlace a la calculadora.
-  await clic("#b-proyectos"); await espera(300);
+  bien(await pg.evaluate(() => document.body.dataset.vista) === "detalle", "y en la misma sección donde estaba");
+  await clic("#v-inicio"); await espera(200); await clic("#b-proyectos"); await espera(300);
   await clic("[data-accion='proy-ejemplo']"); await espera(400);
   await clic(".pestanas [data-panel='eventos']"); await espera(300);
   const txt = await pg.$eval("#resumen-calc pre", e => e.textContent);
@@ -192,7 +194,7 @@ let ok = 0; const bien = (c, m) => { assert.ok(c, m); ok++; console.log("  ✓ "
 
   // 12. Importar el .json como copia.
   const json = archivos.find(f => f.endsWith(".json"));
-  await clic("#b-proyectos"); await espera(300);
+  await clic("#v-inicio"); await espera(200); await clic("#b-proyectos"); await espera(300);
   pg.once("dialog", d => d.dismiss());
   const input = await pg.$("#f-importar");
   await input.uploadFile(path.join(descargas, json)); await espera(800);

@@ -275,4 +275,35 @@ verdad(bienFormado(D.figura(L.proyectoNuevo(), {})), "figura de proyecto vacío"
 [["45°", 45], ["-1.072", -1.072], ["-77,803", -77.803]].forEach(function (c) { verdad(L.leerCampo(c[0]) === c[1], "campo «" + c[0] + "»"); });
 ["45-5", "5 m", "1.200,5"].forEach(function (t) { verdad(isNaN(L.leerCampo(t)), "campo «" + t + "» se rechaza"); });
 
+// ---------------------------------------------------------------- fichas: datos sin lugar en el dibujo y corte
+{
+  const copia = () => JSON.parse(JSON.stringify(ej));
+  verdad(L.serializar(ej).indexOf("sinUbicar") < 0, "los logs anteriores no cambian de forma ni de huella");
+  const p = L.normalizar(copia()), m = p.elementos.find(e => e.tipo === "muestra" && e.codigo === "M-3"), s = p.elementos.find(e => e.tipo === "separacion");
+  const antes = p.eventos.map(e => L.edadEvento(p, e)).map(r => [r.min, r.max]), d0 = L.desplazamientoPorEvento(p).eventos.map(d => d.vertical);
+  m.sinUbicar = true; s.sinUbicar = true;
+  const q = L.deserializar(L.serializar(p));
+  verdad(q.elementos.filter(e => e.sinUbicar === true).length === 2, "«sin ubicar» se guarda y se lee");
+  igual(q.eventos.map(e => L.edadEvento(q, e)).map(r => [r.min, r.max]), antes, "la edad de los eventos no depende de estar en el dibujo");
+  igual(L.desplazamientoPorEvento(q).eventos.map(d => d.vertical), d0, "el desplazamiento tampoco");
+  igual(L.ubicados(q).length, q.elementos.length - 2, "ubicados deja fuera las dos");
+  const f2 = D.figura(q, { escala: 20 }); verdad(!/>M-3</.test(f2) && />M-4</.test(f2), "la figura no dibuja lo que no tiene lugar");
+  const fila = L.csvMuestras(q).split(/\r?\n/).find(t => /M-3/.test(t)), sep = fila.indexOf(";") > 0 ? ";" : ",", cab = L.csvMuestras(q).split(/\r?\n/)[0].replace(/^\ufeff/, "").split(sep);
+  igual([fila.split(sep)[cab.indexOf("x_m")], fila.split(sep)[cab.indexOf("z_m")]], ["", ""], "el CSV no inventa coordenadas");
+  verdad(!L.normalizar({ elementos: [{ tipo: "contacto", puntos: [[0, 0], [1, 1]], sinUbicar: true }] }).elementos[0].sinUbicar, "un contacto siempre tiene lugar");
+
+  igual(D.corte(L.proyectoNuevo(), {}), "", "sin capas no hay corte");
+  const c = D.corte(ej, { tocable: true });
+  verdad(bienFormado(c) && (c.match(/data-capa=/g) || []).length === ej.unidades.length, "corte bien formado con todas las capas");
+  verdad(/6 capas, 2/.test(c), "el corte se describe en palabras");
+  ej.unidades.forEach(u => verdad(c.indexOf(">" + u.codigo + "<") > 0, "el corte rotula " + u.codigo));
+  // Salto según el tipo: en la normal el bloque derecho baja, en la inversa sube y en la de rumbo no se mueve en vertical.
+  // Cada capa son dos polígonos; se compara el techo de la más vieja a los dos lados.
+  const salto = (tipo) => { const x = L.normalizar(copia()); x.tipoFalla = tipo; const g = D.corte(x, { tocable: true, eventos: false }).split("data-capa=").pop().match(/points='[^']+'/g).map(t => +t.match(/,(-?[\d.]+)/)[1]); return g[1] - g[0]; };
+  verdad(salto("N") > 0 && salto("R") < 0 && salto("SS") === 0, "sentido del salto en el corte: " + [salto("N"), salto("R"), salto("SS")]);
+  const ss = L.normalizar(copia()); ss.tipoFalla = "SS"; verdad(L.desplazamientoPorEvento(ss).eventos.every(d => d.neto == null && d.vertical != null), "en una falla de rumbo no se calcula deslizamiento neto con la separación vertical");
+  const solo = L.normalizar({ unidades: [{ id: "u1", codigo: "U<1>", litologia: "arena" }] });
+  verdad(bienFormado(D.corte(solo, {})) && D.corte(solo, {}).indexOf("U<1>") < 0, "una sola capa, sin eventos y con texto escapado");
+}
+
 console.log(ok + " comprobaciones OK");

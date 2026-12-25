@@ -39,11 +39,11 @@
     }).join("");
   }
   function opcionesUnidades(valor, vacio) {
-    return opciones(E.p.unidades.map(function (u) { return { id: u.id, nombre: u.codigo + (u.nombre ? " · " + u.nombre : "") }; }), valor, vacio);
+    return opciones(E.p.unidades.map(function (u) { return { id: u.id, nombre: u.codigo + (u.nombre ? " " + u.nombre : "") }; }), valor, vacio);
   }
   function opcionesEventos(valor, vacio) {
     var cod = L.codigosEventos(E.p);
-    return opciones(L.eventosOrdenados(E.p).map(function (e) { var u = unidadPorId(e.unidadInferior); return { id: e.id, nombre: cod[e.id] + (u ? " · deforma " + u.codigo : "") }; }), valor, vacio);
+    return opciones(L.eventosOrdenados(E.p).map(function (e) { var u = unidadPorId(e.unidadInferior); return { id: e.id, nombre: cod[e.id] + (u ? ", rompe hasta " + u.codigo : "") }; }), valor, vacio);
   }
 
   // ------------------------------------------------------------ deshacer y guardado
@@ -75,17 +75,19 @@
     try { localStorage.setItem("lt-ultimo", E.p.id); } catch (e) { /* nada */ }
     return A.guardarProyecto(JSON.parse(JSON.stringify(E.p))).then(function () {
       var h = new Date();
-      $("t-estado").textContent = (A.esPersistente() ? "Guardado en este equipo · " : "Sin guardado permanente (modo privado) · ") + h.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + (L.respaldoPendiente(E.p) ? " · sin respaldo" : "");
+      $("t-estado").textContent = (A.esPersistente() ? "Guardado en este equipo, " : "Sin guardado permanente (modo privado), ") + h.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + (L.respaldoPendiente(E.p) ? ", sin copia" : "");
     }).catch(function (err) { $("t-estado").textContent = "No se pudo guardar: " + (err && err.message || err); });
   }
   // Después de un cambio en el proyecto.
   function tras(o) {
     o = o || {};
     redibujar(); guardarLuego(); cabecera();
-    if (o.panel) renderPanel();
+    if (o.panel && E.panel) renderPanel();
+    document.dispatchEvent(new CustomEvent("cambio"));
   }
+  function ponerTitulo() { $("t-nombre").textContent = document.body.dataset.vista === "inicio" ? "Log de trinchera" : E.p.falla || E.p.nombre || "Log de trinchera"; }
   function cabecera() {
-    $("t-nombre").textContent = E.p.nombre || "Log de trinchera";
+    ponerTitulo();
     $("n-unidades").textContent = E.p.unidades.length ? E.p.unidades.length : "";
     $("n-eventos").textContent = E.p.eventos.length ? E.p.eventos.length : "";
     var nm = E.p.elementos.filter(function (e) { return e.tipo === "muestra"; }).length;
@@ -101,14 +103,16 @@
   }
   function upx() { return K / E.vista.s; }
   function encuadrar() {
-    var g = E.p.rejilla, t = tam(), margen = 46;
-    var sx = (t.w - 2 * margen) / (g.x1 - g.x0), sz = (t.h - 2 * margen - 60) / (g.z1 - g.z0);
+    var g = E.p.rejilla, t = tam(), bajo = t.h < 300, margen = bajo ? 20 : 46, pie = bajo ? 0 : 60;
+    var sx = (t.w - 2 * margen) / (g.x1 - g.x0), sz = (t.h - 2 * margen - pie) / (g.z1 - g.z0);
     E.vista.s = Math.max(5, Math.min(2000, Math.min(sx, sz)));
-    E.vista.cx = (g.x0 + g.x1) / 2; E.vista.cz = (g.z0 + g.z1) / 2 - 30 / E.vista.s;
+    E.vista.cx = (g.x0 + g.x1) / 2; E.vista.cz = (g.z0 + g.z1) / 2 - pie / 2 / E.vista.s;
+    E.auto = true; E.sinEncuadre = t.w < 10; // el lienzo estaba oculto: se encuadra al abrirlo
     aplicarVista(); redibujar();
   }
   function zoomEn(factor, sx, sy) {
     var t = tam(); if (sx == null) { sx = t.w / 2; sy = t.h / 2; }
+    E.auto = false;
     var s0 = E.vista.s, s1 = Math.max(5, Math.min(4000, s0 * factor));
     var wx = E.vista.cx + (sx - t.w / 2) / s0, wz = E.vista.cz - (sy - t.h / 2) / s0;
     E.vista.s = s1; E.vista.cx = wx - (sx - t.w / 2) / s1; E.vista.cz = wz + (sy - t.h / 2) / s1;
@@ -117,7 +121,7 @@
   $("b-acercar").addEventListener("click", function () { zoomEn(1.4); });
   $("b-alejar").addEventListener("click", function () { zoomEn(1 / 1.4); });
   $("b-encuadrar").addEventListener("click", encuadrar);
-  window.addEventListener("resize", function () { aplicarVista(); redibujarLuego(); });
+  window.addEventListener("resize", function () { if (E.p && document.body.dataset.vista === "detalle" && E.auto) encuadrar(); else { aplicarVista(); redibujarLuego(); } });
 
   // ------------------------------------------------------------ dibujo
   var rafDibujo = null;
@@ -160,10 +164,11 @@
   }
   function iman(p, excluir) {
     var tol = 14 / E.vista.s;
-    var v = L.verticeCercano(p, E.p.elementos, tol, excluir);
+    var ubicados = L.ubicados(E.p);
+    var v = L.verticeCercano(p, ubicados, tol, excluir);
     if (v) return v;
     if (E.trazo.length >= 3 && E.herramienta === "unidad" && L.dist(p, E.trazo[0]) <= tol) return E.trazo[0].slice();
-    var l = L.puntoSobreLinea(p, E.p.elementos, tol * 0.8, excluir);
+    var l = L.puntoSobreLinea(p, ubicados, tol * 0.8, excluir);
     if (l) return l;
     var g = E.p.rejilla;
     if (E.op.rejilla) { var r = L.ajustarRejilla(p, g, tol * 0.8); if (r) return r; }
@@ -220,12 +225,12 @@
     if (gesto.tipo === "pinza" && punteros.size >= 2) {
       var c = centroYDist(), t = tam();
       var s = Math.max(5, Math.min(4000, gesto.s0 * c.d / gesto.d0));
-      E.vista.s = s; E.vista.cx = gesto.wx - (c.x - t.w / 2) / s; E.vista.cz = gesto.wz + (c.y - t.h / 2) / s;
+      E.auto = false; E.vista.s = s; E.vista.cx = gesto.wx - (c.x - t.w / 2) / s; E.vista.cz = gesto.wz + (c.y - t.h / 2) / s;
       aplicarVista(); redibujarLuego();
     } else if (gesto.tipo === "toque") {
       var dx = r.x - gesto.x0, dy = r.y - gesto.y0;
       if (!gesto.movido && Math.hypot(dx, dy) > 7) gesto.movido = true;
-      if (gesto.movido) { E.vista.cx = gesto.cx0 - dx / E.vista.s; E.vista.cz = gesto.cz0 + dy / E.vista.s; aplicarVista(); }
+      if (gesto.movido) { E.auto = false; E.vista.cx = gesto.cx0 - dx / E.vista.s; E.vista.cz = gesto.cz0 + dy / E.vista.s; aplicarVista(); }
     } else if (gesto.tipo === "vertice") {
       var el = elementoPorId(E.sel); if (!el) return;
       var q = iman(p, el.id) || p; E.iman = q === p ? null : q;
@@ -283,7 +288,7 @@
   };
   function elegirHerramienta(h) {
     if (E.trazo.length && h !== E.herramienta) { E.trazo = []; }
-    E.herramienta = h; E.calib = null; E.hover = null; E.iman = null;
+    E.herramienta = h; E.calib = null; E.hover = null; E.iman = null; E.ubicar = null;
     document.querySelectorAll(".herr").forEach(function (b) { b.classList.toggle("activa", b.getAttribute("data-h") === h); });
     if (h !== "mover" && E.panel === "elemento") cerrarPanel();
     if (h !== "mover") { E.sel = null; if (E.panel && window.innerWidth < 900) cerrarPanel(); }
@@ -329,12 +334,12 @@
     if (t.id === "o-mano") { E.op.manoAlzada = t.checked; }
     if (t.id === "o-rejilla") E.op.rejilla = t.checked;
     if (t.id === "o-evento") {
-      if (t.value === "__nuevo") { var antes = instantanea(); var e = nuevoEvento(); confirmar(antes); E.op.evento = e.id; tras(); contexto(); toast("Evento creado. En Eventos eliges la unidad que deforma."); }
+      if (t.value === "__nuevo") { var antes = instantanea(); var e = nuevoEvento(); confirmar(antes); E.op.evento = e.id; tras(); contexto(); toast("Evento creado. En «Los sismos» eliges la unidad que rompe."); }
       else E.op.evento = t.value;
       dibujarTemporal();
     }
     if (t.id === "o-unidad") {
-      if (t.value === "__nueva") { var a2 = instantanea(); var u = nuevaUnidad(); confirmar(a2); E.op.unidad = u.id; tras(); contexto(); toast("Unidad " + u.codigo + " creada. Edítala en Unidades."); }
+      if (t.value === "__nueva") { var a2 = instantanea(); var u = nuevaUnidad(); confirmar(a2); E.op.unidad = u.id; tras(); contexto(); toast("Unidad " + u.codigo + " creada. Edítala en «Las capas»."); }
       else E.op.unidad = t.value;
     }
   });
@@ -359,11 +364,26 @@
     E.p.eventos.push(e); return e;
   }
 
+  // Sin tocar el dibujo no se sabe dónde se tomó: queda anotada y se ubica después.
+  function nuevaMuestra(unidad) {
+    var cods = E.p.elementos.map(function (e) { return e.codigo; }), n = 1;
+    while (cods.indexOf("M-" + n) >= 0) n++;
+    var m = { id: L.nuevoId("l"), tipo: "muestra", puntos: [[E.p.rejilla.x0, E.p.rejilla.z0]], sinUbicar: true, codigo: "M-" + n, metodo: "14C", material: "", laboratorio: "", edad: "", sigma: "", calMin: "", calMax: "", unidad: unidad || "", excluir: false, nota: "" };
+    E.p.elementos.push(m); return m;
+  }
   function toque(p) {
     if (E.calib) { tocarCalibracion(p); return; }
     var h = E.herramienta, antes;
+    if (E.ubicar) {
+      var mu = elementoPorId(E.ubicar); E.ubicar = null; avisoLienzo("");
+      if (mu) {
+        antes = instantanea(); mu.puntos = [iman(p) || p]; delete mu.sinUbicar; confirmar(antes);
+        E.sel = mu.id; tras(); abrirPanel("elemento");
+      }
+      return;
+    }
     if (h === "mover") {
-      var el = L.elementoEn(p, E.p.elementos, 12 / E.vista.s);
+      var el = L.elementoEn(p, L.ubicados(E.p), 12 / E.vista.s);
       E.sel = el ? el.id : null;
       redibujar();
       if (el) {
@@ -405,11 +425,11 @@
     if (h === "contacto" || h === "falla" || h === "horizonte") { el.certeza = E.op.certeza; el.dudosa = false; }
     if (h === "falla") { el.nombre = ""; el.terminacion = false; }
     if (h === "horizonte") {
-      if (!eventoPorId(E.op.evento)) { var ev = nuevoEvento(); E.op.evento = ev.id; toast("Creé un evento nuevo. En Eventos eliges qué unidad deforma."); }
+      if (!eventoPorId(E.op.evento)) { var ev = nuevoEvento(); E.op.evento = ev.id; toast("Creé un evento nuevo. En «Los sismos» eliges qué unidad rompe."); }
       el.evento = E.op.evento;
     }
     if (h === "unidad" || h === "separacion") {
-      if (!unidadPorId(E.op.unidad)) { var u = nuevaUnidad(); E.op.unidad = u.id; toast("Creé la unidad " + u.codigo + ". Edítala en Unidades."); }
+      if (!unidadPorId(E.op.unidad)) { var u = nuevaUnidad(); E.op.unidad = u.id; toast("Creé la unidad " + u.codigo + ". Edítala en «Las capas»."); }
       el.unidad = E.op.unidad;
       if (h === "separacion") el.sigma = 0;
     }
@@ -489,26 +509,50 @@
     var b = ev.target.closest("button[data-panel]"); if (!b) return;
     var id = b.getAttribute("data-panel");
     if (!id) cerrarPanel(); else abrirPanel(id);
+    vista("detalle", id || "log");
   });
-  $("b-proyectos").addEventListener("click", function () { abrirPanel("proyectos"); });
+  $("b-proyectos").addEventListener("click", function () { vista("detalle"); abrirPanel("proyectos"); });
+
+  // Vistas: inicio, ficha, informe y detalle (el dibujo con sus secciones). El «#» guarda dónde está, y «atrás» vuelve.
+  function vista(cual, ancla, sinPaso) {
+    var igual = document.body.dataset.vista === cual;
+    document.body.dataset.vista = cual; E.ancla = ancla || cual;
+    if (cual === "detalle") { if (E.sinEncuadre) encuadrar(); else { aplicarVista(); redibujar(); } }
+    ponerTitulo();
+    if (!sinPaso) {
+      var h = "#" + E.ancla;
+      if (location.hash !== h) { if (igual && cual === "detalle") history.replaceState(null, "", h); else history.pushState(null, "", h); }
+      if (!(igual && cual === "detalle")) window.scrollTo(0, 0);
+    }
+    document.dispatchEvent(new CustomEvent("vista", { detail: cual }));
+  }
   function abrirPanel(id) {
     E.panel = id; $("panel").hidden = false; $("panel").classList.toggle("hoja", id === "elemento");
     document.querySelectorAll(".pestanas button").forEach(function (b) { b.classList.toggle("activa", b.getAttribute("data-panel") === id); });
-    renderPanel(); $("panel").scrollTop = 0;
-    setTimeout(function () { aplicarVista(); redibujar(); }, 0);
+    renderPanel(); $("panel").scrollTop = 0; mostrarPestana(); trasPanel();
   }
   function cerrarPanel() {
     E.panel = ""; $("panel").hidden = true; $("panel").innerHTML = ""; $("panel").classList.remove("hoja");
     document.querySelectorAll(".pestanas button").forEach(function (b) { b.classList.toggle("activa", b.getAttribute("data-panel") === ""); });
-    setTimeout(function () { aplicarVista(); redibujar(); }, 0);
+    mostrarPestana(); trasPanel();
+  }
+  // Si nadie movió la vista, el dibujo se vuelve a encuadrar cuando el panel le quita o le da espacio.
+  function trasPanel() { setTimeout(function () { if (E.auto && E.panel !== "elemento") encuadrar(); else { aplicarVista(); redibujar(); } }, 0); }
+  function mostrarPestana() {
+    var b = document.querySelector(".pestanas .activa"), c = b && b.parentElement;
+    if (c) c.scrollLeft = b.offsetLeft - c.offsetLeft - (c.clientWidth - b.offsetWidth) / 2;
+    document.querySelectorAll(".pestanas button").forEach(function (x) { if (x === b) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current"); });
   }
   function renderPanel() {
-    var f = { unidades: panelUnidades, eventos: panelEventos, muestras: panelMuestras, datos: panelDatos, exportar: panelExportar, metodo: panelMetodo, proyectos: panelProyectos, elemento: panelElemento }[E.panel];
+    var f = { unidades: panelUnidades, eventos: panelEventos, desplazamiento: panelDesplazamiento, muestras: panelMuestras, datos: panelDatos, exportar: panelExportar, metodo: panelMetodo, proyectos: panelProyectos, elemento: panelElemento }[E.panel];
     if (!f) return;
-    $("panel").innerHTML = f();
-    despuesPanel();
+    $("panel").innerHTML = f(); $("panel").dataset.seccion = E.panel;
+    enlazar($("panel"));
   }
-  function cab(titulo, extra) { return "<div class='cab-panel'><h2>" + titulo + "</h2><div class='fila'>" + (extra || "") + "<button class='boton chico' type='button' data-accion='cerrar'>Cerrar</button></div></div>"; }
+  // Las secciones que tienen ficha abren con su color y pueden volver a ella con «Menos detalle».
+  var FICHA = { unidades: "capas", muestras: "muestras", eventos: "sismos", desplazamiento: "desplazamiento" };
+  var SECCIONES = ["unidades", "muestras", "eventos", "desplazamiento", "datos", "exportar", "metodo", "proyectos"];
+  function cab(titulo, extra) { if (FICHA[E.panel]) extra = "<button class='boton chico' type='button' data-accion='menos'>Menos detalle</button>" + (extra || ""); return "<div class='cab-panel" + (FICHA[E.panel] ? " banda" : "") + "'><h2>" + titulo + "</h2><div class='fila'>" + (extra || "") + (FICHA[E.panel] ? "" : "<button class='boton chico' type='button' data-accion='cerrar'>Cerrar</button>") + "</div></div>"; }
   function campo(et, html, ancho) { return "<label class='campo" + (ancho ? " ancho" : "") + "'>" + esc(et) + html + "</label>"; }
   function inp(obj, c, valor, tipo, extra) {
     var t = tipo === "num" || tipo === "anios" ? " inputmode='decimal'" : "";
@@ -531,8 +575,9 @@
     return null;
   }
   var antesCampo = null;
-  function despuesPanel() {
-    var raiz = $("panel");
+  // Une los campos con data-o de una zona (el panel o una ficha) con el proyecto.
+  function enlazar(raiz) {
+    var esPanel = raiz === $("panel");
     raiz.querySelectorAll("[data-o]").forEach(function (el) {
       var dueño = objeto(el.getAttribute("data-o")), previo = dueño ? dueño[el.getAttribute("data-c")] : "";
       el.addEventListener("focus", function () { antesCampo = instantanea(); });
@@ -557,11 +602,12 @@
         if (final) {
           previo = v;
           if (antesCampo) { confirmar(antesCampo); antesCampo = instantanea(); }
-          if (el.hasAttribute("data-rehacer")) renderPanelConservandoScroll();
+          if (!esPanel) document.dispatchEvent(new CustomEvent("cambio", { detail: el.hasAttribute("data-rehacer") ? "" : "campo" }));
+          else if (el.hasAttribute("data-rehacer")) renderPanelConservandoScroll();
           else actualizarCalculos();
         }
       };
-      el.addEventListener("input", function () { aplicar(false); if (el.tagName !== "SELECT" && el.type !== "checkbox") actualizarCalculosLuego(); });
+      el.addEventListener("input", function () { aplicar(false); if (el.tagName !== "SELECT" && el.type !== "checkbox") actualizarCalculosLuego(); if (!esPanel) document.dispatchEvent(new CustomEvent("cambio", { detail: "campo" })); });
       el.addEventListener("change", function () { if (!antesCampo) antesCampo = instantanea(); aplicar(true); });
     });
   }
@@ -571,15 +617,19 @@
   function actualizarCalculos() {
     if (E.panel === "eventos") document.querySelectorAll("[data-calc-evento]").forEach(function (el) { var e = eventoPorId(el.getAttribute("data-calc-evento")); if (e) el.innerHTML = calculosEvento(e); });
     if (E.panel === "eventos") { var r = $("resumen-calc"); if (r) r.innerHTML = resumenCalculadora(); }
+    if (E.panel === "desplazamiento" && $("tabla-desp")) $("tabla-desp").innerHTML = tablaDesplazamiento();
     if (E.panel === "muestras" || E.panel === "elemento") document.querySelectorAll("[data-calc-muestra]").forEach(function (el) { var m = elementoPorId(el.getAttribute("data-calc-muestra")); if (m) el.innerHTML = edadMuestraHTML(m); });
     if (E.panel === "elemento") document.querySelectorAll("[data-calc-sep]").forEach(function (el) { var s = elementoPorId(el.getAttribute("data-calc-sep")); if (s) el.innerHTML = sepHTML(s); });
   }
 
   // Acciones con data-accion dentro de los paneles.
   $("panel").addEventListener("click", function (ev) {
-    var b = ev.target.closest("[data-accion]"); if (!b) return;
-    var a = b.getAttribute("data-accion"), id = b.getAttribute("data-id"), antes = instantanea();
+    var b = ev.target.closest("[data-accion]"); if (b) accion(b.getAttribute("data-accion"), b.getAttribute("data-id"), b);
+  });
+  function accion(a, id, b) {
+    var antes = instantanea();
     var acciones = {
+      menos: function () { window.Fichas.abrir(FICHA[E.panel]); },
       cerrar: function () { if (E.panel === "elemento") { E.sel = null; redibujar(); } cerrarPanel(); },
       "unidad-nueva": function () { nuevaUnidad(); confirmar(antes); tras({ panel: true }); },
       "unidad-subir": function () { mover(E.p.unidades, id, -1); confirmar(antes); tras({ panel: true }); },
@@ -593,6 +643,7 @@
         E.p.eventos.forEach(function (e) { if (e.unidadInferior === id) e.unidadInferior = ""; });
         confirmar(antes); tras({ panel: true });
       },
+      "sep-nueva": function () { nuevaSeparacion(); confirmar(antes); tras({ panel: true }); },
       "evento-nuevo": function () { nuevoEvento(); confirmar(antes); tras({ panel: true }); },
       "evento-borrar": function () {
         if (!confirm("¿Borrar este evento y sus horizontes dibujados?")) return;
@@ -604,9 +655,14 @@
       "evid-borrar": function () { var e = eventoPorId(id); e.evidencias = e.evidencias.filter(function (v) { return v.id !== b.getAttribute("data-v"); }); confirmar(antes); tras({ panel: true }); },
       "calc-edades": function () { var url = L.enlaceCalculadora(E.p, { que: "edades" }); if (url) window.open(url, "_blank", "noopener"); },
       "calc-copiar": function () { var url = L.enlaceCalculadora(E.p, { que: "edades" }); if (url) copiar(url, "Enlace copiado."); },
+      "copia": function () { exportarJSON(); },
+      "muestra-ubicar": function () {
+        var m = elementoPorId(id); vista("detalle", "log"); elegirHerramientaSilenciosa("mover"); cerrarPanel(); E.ubicar = id;
+        avisoLienzo("Toca donde tomaste " + m.codigo + ".");
+      },
       "calc-desp": function () {
         var r = L.desplazamientoPorEvento(E.p).eventos.filter(function (x) { return x.evento === id; })[0];
-        var usarNeto = $("d-neto") && $("d-neto").checked && r.neto != null;
+        var usarNeto = E.neto && r.neto != null;
         var url = L.enlaceCalculadora(E.p, { que: "desplazamiento", d: usarNeto ? r.neto : r.vertical, s: usarNeto ? r.sigmaNeto : r.sigma });
         if (url) window.open(url, "_blank", "noopener");
       },
@@ -614,9 +670,10 @@
       "oxcal-bajar": function () { descargar(nombreArchivo("oxcal"), new Blob([L.oxcal(E.p).texto], { type: "text/plain" })); },
       "ir-elemento": function () { E.sel = id; elegirHerramientaSilenciosa("mover"); centrarEn(elementoPorId(id)); abrirPanel("elemento"); },
       "elemento-borrar": function () { E.p.elementos = E.p.elementos.filter(function (e) { return e.id !== id; }); E.sel = null; confirmar(antes); cerrarPanel(); tras(); },
+      "elemento-quitar": function () { E.p.elementos = E.p.elementos.filter(function (e) { return e.id !== id; }); if (E.sel === id) E.sel = null; confirmar(antes); tras({ panel: true }); toast("Borrado. Puedes deshacerlo."); },
       "elemento-invertir": function () { var e = elementoPorId(id); e.puntos.reverse(); confirmar(antes); tras(); },
       "elemento-vertice": function () { var e = elementoPorId(id); var min = e.tipo === "unidad" ? 3 : 2; if (e.puntos.length > min) { e.puntos.pop(); confirmar(antes); tras(); } else toast("No puede tener menos de " + min + " vértices."); },
-      "muestra-nueva-tabla": function () { toast("Usa la herramienta Muestra y toca en el log donde la tomaste."); elegirHerramienta("muestra"); cerrarPanel(); },
+      "muestra-nueva-tabla": function () { nuevaMuestra(); confirmar(antes); tras({ panel: true }); },
       "gps": gps,
       "foto-elegir": function () { $("f-archivo").click(); },
       "foto-calibrar": empezarCalibracion,
@@ -626,9 +683,9 @@
       "exp-json": function () { exportarJSON(); }, "exp-csv-m": function () { descargar(nombreArchivo("muestras.csv"), new Blob(["\ufeff" + L.csvMuestras(E.p)], { type: "text/csv" })); },
       "exp-csv-e": function () { descargar(nombreArchivo("eventos.csv"), new Blob(["\ufeff" + L.csvEventos(E.p)], { type: "text/csv" })); },
       "exp-compartir": function () { compartirPNG(); },
-      "proy-nuevo": function () { guardar().then(function () { abrirProyecto(L.proyectoNuevo()); abrirPanel("datos"); toast("Proyecto nuevo. Define el tamaño de la rejilla."); }); },
-      "proy-ejemplo": function () { guardar().then(function () { abrirProyecto(L.ejemplo()); cerrarPanel(); toast("Ejemplo con datos inventados."); }); },
-      "proy-abrir": function () { guardar().then(function () { return A.leerProyecto(id); }).then(function (p) { if (p) { abrirProyecto(L.normalizar(p)); cerrarPanel(); } }); },
+      "proy-nuevo": function () { guardar().then(function () { abrirProyecto(L.proyectoNuevo()); cerrarPanel(); vista("inicio"); toast("Trinchera nueva."); }); },
+      "proy-ejemplo": function () { guardar().then(function () { abrirProyecto(L.ejemplo()); cerrarPanel(); vista("inicio"); toast("Ejemplo con datos inventados."); }); },
+      "proy-abrir": function () { guardar().then(function () { return A.leerProyecto(id); }).then(function (p) { if (p) { abrirProyecto(L.normalizar(p)); cerrarPanel(); vista("inicio"); } }); },
       "proy-duplicar": function () { A.leerProyecto(id).then(function (p) { var q = L.normalizar(p); q.id = L.nuevoId("p"); q.nombre += " (copia)"; q.respaldo = null; if (q.foto) q.foto = null; return A.guardarProyecto(q); }).then(renderPanel); },
       "proy-borrar": function () {
         if (!confirm("¿Borrar este proyecto de este equipo? No se puede deshacer.")) return;
@@ -640,7 +697,7 @@
       "proy-importar": function () { $("f-importar").click(); }
     };
     if (acciones[a]) acciones[a]();
-  });
+  }
   function mover(lista, id, d) {
     var i = lista.findIndex(function (x) { return x.id === id; }), j = i + d;
     if (i < 0 || j < 0 || j >= lista.length) return;
@@ -649,7 +706,7 @@
   function centrarEn(el) {
     if (!el) return; var c = el.puntos.length > 2 ? L.centroide(el.puntos) : el.puntos[0];
     // Con la hoja del editor abierta en el celular, el elemento queda en la mitad de arriba.
-    var hoja = window.innerWidth < 900 ? tam().h * 0.25 / E.vista.s : 0;
+    E.auto = false; var hoja = window.innerWidth < 900 ? tam().h * 0.25 / E.vista.s : 0;
     E.vista.cx = c[0]; E.vista.cz = c[1] - hoja; aplicarVista(); redibujar();
   }
   function copiar(texto, msj) {
@@ -657,7 +714,7 @@
     else prompt("Copia el texto:", texto);
   }
   function ajustarRejillaAlDibujo() {
-    var xs = [], zs = []; E.p.elementos.forEach(function (e) { e.puntos.forEach(function (q) { xs.push(q[0]); zs.push(q[1]); }); });
+    var xs = [], zs = []; L.ubicados(E.p).forEach(function (e) { e.puntos.forEach(function (q) { xs.push(q[0]); zs.push(q[1]); }); });
     if (!xs.length) return;
     var g = E.p.rejilla;
     g.x0 = Math.floor(Math.min.apply(null, xs) / g.dx) * g.dx; g.x1 = Math.ceil(Math.max.apply(null, xs) / g.dx) * g.dx;
@@ -667,9 +724,9 @@
 
   // --- Unidades
   function panelUnidades() {
-    var h = [cab("Unidades", "<button class='boton chico primario' type='button' data-accion='unidad-nueva'>+ Unidad</button>")];
+    var h = [cab("Las capas", "<button class='boton chico primario' type='button' data-accion='unidad-nueva'>+ Unidad</button>")];
     h.push("<p class='intro'>En orden estratigráfico: la más joven arriba. El orden decide qué muestras acotan cada evento. Las flechas cambian el orden.</p>");
-    if (!E.p.unidades.length) h.push("<div class='vacio'>Todavía no hay unidades. Crea una aquí o con la herramienta Unidad.</div>");
+    if (!E.p.unidades.length) h.push("<div class='vacio'>Todavía no hay unidades. Crea una aquí o con la herramienta Unidad del dibujo.</div>");
     E.p.unidades.forEach(function (u, i) {
       var o = "u:" + u.id;
       h.push("<div class='tarjeta'><div class='fila'><span class='muestra-color' style='background:" + esc(u.color) + "'></span><span class='codigo crece'>" + esc(u.codigo) + (u.nombre ? " · " + esc(u.nombre) : "") + "</span>" +
@@ -701,7 +758,7 @@
     } else if (r.fuente === "manual") h.push("<p class='nota'>Edad escrita a mano: " + esc(r.texto) + ".</p>");
     r.avisos.forEach(function (a) { h.push("<p class='aviso'>" + esc(a) + "</p>"); });
     if (d.aviso) h.push("<p class='aviso'>" + esc(d.aviso) + "</p>");
-    if (d.vertical > 0) h.push("<div class='acciones'><button class='boton chico' type='button' data-accion='calc-desp' data-id='" + e.id + "'>Magnitud con este desplazamiento</button></div>");
+    if (d.vertical > 0 && E.p.tipoFalla !== "SS") h.push("<div class='acciones'><button class='boton chico' type='button' data-accion='calc-desp' data-id='" + e.id + "'>Magnitud con este desplazamiento</button></div>");
     return h.join("");
   }
   function resumenCalculadora() {
@@ -714,7 +771,7 @@
     return h.join("");
   }
   function panelEventos() {
-    var cod = L.codigosEventos(E.p), h = [cab("Eventos", "<button class='boton chico primario' type='button' data-accion='evento-nuevo'>+ Evento</button>")];
+    var cod = L.codigosEventos(E.p), h = [cab("Los sismos", "<button class='boton chico primario' type='button' data-accion='evento-nuevo'>+ Evento</button>")];
     h.push("<p class='intro'>E1 es el más reciente. Cada evento queda definido por la unidad más joven que deforma; las muestras de esa unidad y de las más antiguas le dan la edad máxima, y las de unidades más jóvenes la mínima.</p>");
     if (!E.p.unidades.length) h.push("<p class='aviso'>Primero crea las unidades en orden estratigráfico.</p>");
     if (!E.p.eventos.length) h.push("<div class='vacio'>Sin eventos. Créalos aquí o dibujando un horizonte con la herramienta Evento.</div>");
@@ -729,7 +786,7 @@
       var nh = E.p.elementos.filter(function (x) { return x.tipo === "horizonte" && x.evento === e.id; }).length;
       h.push("<div class='tarjeta'><div class='fila'><span class='muestra-color' style='background:" + D.colorEvento(E.p, e.id) + "'></span><span class='codigo crece'>" + cod[e.id] + "</span><span class='nota' style='margin:0'>" + nh + " horizonte" + (nh === 1 ? "" : "s") + " dibujado" + (nh === 1 ? "" : "s") + "</span></div>" +
         "<div class='rejilla-campos' style='margin-top:8px'>" +
-        campo("Unidad más joven que deforma", sel(o, "unidadInferior", opcionesUnidades(e.unidadInferior, "Elegir…"), " data-rehacer"), true) +
+        campo("Unidad más joven que rompe o deforma", sel(o, "unidadInferior", opcionesUnidades(e.unidadInferior, "Elegir…"), " data-rehacer"), true) +
         campo("Edad escrita a mano (opcional; p. ej. de OxCal)", inp(o, "edadManual", e.edadManual, "txt", " placeholder='1200-1350 o 1280 ± 40'"), true) + "</div>" +
         "<h3>Evidencias (calidad 0–5)</h3><ul class='lista-evid'>" + evs + "</ul>" +
         "<div class='acciones'><button class='boton chico' type='button' data-accion='evid-nueva' data-id='" + e.id + "'>+ Evidencia</button></div>" +
@@ -737,17 +794,60 @@
         campo("Nota", area(o, "nota", e.nota), true) +
         "<div class='acciones'><button class='boton chico peligro' type='button' data-accion='evento-borrar' data-id='" + e.id + "'>Borrar evento</button></div></div>");
     });
-    h.push("<h3>Tipo de falla y buzamiento</h3><div class='rejilla-campos'>" +
-      campo("Tipo de falla", sel("p", "tipoFalla", opciones([{ id: "N", nombre: "Normal" }, { id: "R", nombre: "Inversa" }, { id: "SS", nombre: "Rumbo" }, { id: "ALL", nombre: "Todas" }], E.p.tipoFalla))) +
-      campo("Buzamiento (°)", inp("p", "buzamiento", E.p.buzamiento, "num")) + "</div>" +
-      "<label class='marca'><input type='checkbox' id='d-neto'>Enviar deslizamiento neto (separación / sen buzamiento)</label>" +
-      "<p class='nota'>El deslizamiento neto supone deslizamiento puro de buzamiento y una pared perpendicular al rumbo. Para fallas de rumbo la separación vertical no mide el desplazamiento.</p>");
     h.push("<h3>Calculadora paleosísmica</h3><div id='resumen-calc'>" + resumenCalculadora() + "</div>");
     var ox = L.oxcal(E.p);
     h.push("<h3>Modelo bayesiano en OxCal</h3><p class='nota'>Secuencia con las unidades en orden y cada evento como fecha sin datar (Lienkaemper y Bronk Ramsey, 2009). Pégalo en OxCal Online, revisa la curva de calibración y luego copia las curvas de los eventos a la calculadora.</p>" +
       ox.avisos.map(function (a) { return "<p class='aviso'>" + esc(a) + "</p>"; }).join("") +
       "<pre class='codigo-bloque' tabindex='0' role='region' aria-label='Código para OxCal'>" + esc(ox.texto) + "</pre><div class='acciones'><button class='boton chico' type='button' data-accion='oxcal-copiar'>Copiar</button><button class='boton chico' type='button' data-accion='oxcal-bajar'>Descargar .oxcal</button></div>");
     return h.join("");
+  }
+
+  // --- Desplazamiento
+  function tablaDesplazamiento() {
+    var r = L.desplazamientoPorEvento(E.p), h = [];
+    r.eventos.forEach(function (d) {
+      h.push("<div class='tarjeta'><div class='fila'><span class='muestra-color' style='background:" + D.colorEvento(E.p, d.evento) + "'></span><span class='codigo crece'>" + d.codigo + "</span></div>" +
+        (d.vertical != null ? "<div class='cifras'><div class='cifra'><span>Separación vertical</span><b>" + n2(d.vertical) + " ± " + n2(d.sigma) + " m</b></div>" + (d.neto != null ? "<div class='cifra'><span>Desliz. neto</span><b>" + n2(d.neto) + " ± " + n2(d.sigmaNeto) + " m</b></div>" : "") + "</div>" :
+          "<p class='nota'>Falta medir una unidad desplazada por " + (d.codigo === "E1" ? "este evento" : "este evento y otra desplazada solo por los más recientes") + ".</p>") +
+        (d.aviso ? "<p class='aviso'>" + esc(d.aviso) + "</p>" : "") +
+        (d.vertical > 0 && E.p.tipoFalla !== "SS" ? "<div class='acciones'><button class='boton chico' type='button' data-accion='calc-desp' data-id='" + d.evento + "'>Magnitud con este desplazamiento</button></div>" : "") + "</div>");
+    });
+    r.avisos.forEach(function (a) { h.push("<p class='aviso'>" + esc(a) + "</p>"); });
+    return h.join("") || "<div class='vacio'>Primero define los sismos.</div>";
+  }
+  function panelDesplazamiento() {
+    var h = [cab("El desplazamiento", "<button class='boton chico primario' type='button' data-accion='sep-nueva'>+ Separación</button>")];
+    h.push("<p class='intro'>Mide cuánto se separó en vertical el mismo nivel de una unidad a los dos lados de la falla. El desplazamiento de cada evento es la diferencia entre unidades de distinta edad.</p>");
+    var ss = E.p.elementos.filter(function (e) { return e.tipo === "separacion"; });
+    if (!ss.length) h.push("<div class='vacio'>Sin separaciones. Añádelas aquí o con la herramienta Separación del dibujo.</div>");
+    ss.forEach(function (s) {
+      var o = "l:" + s.id, v = L.separacion(s).vertical;
+      h.push("<div class='tarjeta'><div class='rejilla-campos'>" + campo("Marcador en la unidad", sel(o, "unidad", opcionesUnidades(s.unidad, "Elegir…"), " data-rehacer")) +
+        (s.sinUbicar ? campo("Separación vertical (m)", "<input data-sep='" + s.id + "' inputmode='decimal' value='" + (v ? L.redondear(v, 3) : "") + "'>") : campo("Separación vertical (m)", "<input value='" + n2(v) + "' readonly title='Medida en el dibujo'>")) +
+        campo("Error ± 1σ (m)", inp(o, "sigma", s.sigma, "num")) + "</div><div class='acciones'>" + (s.sinUbicar ? "" : "<button class='boton chico' type='button' data-accion='ir-elemento' data-id='" + s.id + "'>Ver en el dibujo</button>") +
+        "<button class='boton chico peligro' type='button' data-accion='elemento-quitar' data-id='" + s.id + "'>Borrar</button></div></div>");
+    });
+    h.push("<h3>Por evento</h3><div id='tabla-desp'>" + tablaDesplazamiento() + "</div>");
+    h.push("<h3>Tipo de falla y buzamiento</h3><div class='rejilla-campos'>" +
+      campo("Tipo de falla", sel("p", "tipoFalla", opciones([{ id: "N", nombre: "Normal" }, { id: "R", nombre: "Inversa" }, { id: "SS", nombre: "Rumbo" }, { id: "ALL", nombre: "Todas" }], E.p.tipoFalla))) +
+      campo("Buzamiento (°)", inp("p", "buzamiento", E.p.buzamiento, "num")) + "</div>" +
+      "<label class='marca'><input type='checkbox' id='d-neto'" + (E.neto ? " checked" : "") + ">Enviar deslizamiento neto (separación / sen buzamiento)</label>" +
+      "<p class='nota'>El deslizamiento neto supone deslizamiento puro de buzamiento y una pared perpendicular al rumbo. Para fallas de rumbo la separación vertical no mide el desplazamiento.</p>");
+    return h.join("");
+  }
+  $("panel").addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.id === "d-neto") E.neto = t.checked;
+    if (t.dataset.sep) {
+      var v = L.leerCampo(t.value), s = elementoPorId(t.dataset.sep);
+      if (!(v >= 0)) { toast("Escribe solo el número en metros, por ejemplo 0,8."); t.value = L.redondear(L.separacion(s).vertical, 3) || ""; return; }
+      var antes = instantanea(); s.puntos = [[E.p.rejilla.x0, E.p.rejilla.z0 + v], [E.p.rejilla.x0, E.p.rejilla.z0]]; confirmar(antes); tras({ panel: true });
+    }
+  });
+  // Separación medida a mano: guarda el valor sin inventarle un lugar en la pared.
+  function nuevaSeparacion(unidad, v, sigma) {
+    var g = E.p.rejilla, s = { id: L.nuevoId("l"), tipo: "separacion", puntos: [[g.x0, g.z0 + (v || 0)], [g.x0, g.z0]], sinUbicar: true, unidad: unidad || "", sigma: sigma || 0, nota: "" };
+    E.p.elementos.push(s); return s;
   }
 
   // --- Muestras
@@ -769,12 +869,12 @@
       campo("Nota", area(o, "nota", m.nota), true);
   }
   function panelMuestras() {
-    var ms = E.p.elementos.filter(function (e) { return e.tipo === "muestra"; }), h = [cab("Muestras", "<button class='boton chico primario' type='button' data-accion='muestra-nueva-tabla'>+ Muestra</button>")];
-    h.push("<p class='intro'>Para radiocarbono escribe el rango calibrado 2σ (en años cal AP) o usa el modelo OxCal en Eventos. Las edades OSL se pasan a años AP restando " + (E.p.anioMuestreo - 1950) + " años (muestreo en " + E.p.anioMuestreo + ", lo cambias en Datos).</p>");
-    if (!ms.length) h.push("<div class='vacio'>Sin muestras. Usa la herramienta Muestra en el log.</div>");
+    var ms = E.p.elementos.filter(function (e) { return e.tipo === "muestra"; }), h = [cab("Las muestras", "<button class='boton chico primario' type='button' data-accion='muestra-nueva-tabla'>+ Muestra</button>")];
+    h.push("<p class='intro'>Para radiocarbono escribe el rango calibrado 2σ (en años cal AP) o usa el modelo OxCal en «Los sismos». Las edades OSL se pasan a años AP restando " + (E.p.anioMuestreo - 1950) + " años (muestreo en " + E.p.anioMuestreo + ", lo cambias en «Datos y foto»).</p>");
+    if (!ms.length) h.push("<div class='vacio'>Sin muestras. Añádelas aquí o con la herramienta Muestra del dibujo.</div>");
     ms.forEach(function (m) {
       var u = unidadPorId(m.unidad);
-      h.push("<div class='tarjeta'><div class='fila'><span class='codigo crece'>" + esc(m.codigo) + " · " + esc(L.buscar(L.METODOS, m.metodo).nombre) + (u ? " · " + esc(u.codigo) : "") + "</span><button class='boton chico' type='button' data-accion='ir-elemento' data-id='" + m.id + "'>Ver en el log</button></div>" + formMuestra(m) + "</div>");
+      h.push("<div class='tarjeta'><div class='fila'><span class='codigo crece'>" + esc(m.codigo) + (u ? " en " + esc(u.codigo) : "") + "</span>" + (m.sinUbicar ? "<button class='boton chico primario' type='button' data-accion='muestra-ubicar' data-id='" + m.id + "'>Ubicar en el dibujo</button>" : "<button class='boton chico' type='button' data-accion='ir-elemento' data-id='" + m.id + "'>Ver en el dibujo</button>") + "<button class='boton chico peligro' type='button' data-accion='elemento-quitar' data-id='" + m.id + "'>Borrar</button></div>" + formMuestra(m) + "</div>");
     });
     return h.join("");
   }
@@ -804,7 +904,7 @@
     if (el.tipo === "texto") h.push(campo("Texto", inp(o, "texto", el.texto), true));
     if (el.tipo === "separacion") {
       h.push("<div class='rejilla-campos'>" + campo("Marcador en la unidad", sel(o, "unidad", opcionesUnidades(el.unidad, "Elegir…"))) + campo("Error ± 1σ (m)", inp(o, "sigma", el.sigma, "num")) + "</div>" +
-        "<div data-calc-sep='" + el.id + "'>" + sepHTML(el) + "</div><p class='nota'>Marca el mismo nivel (techo o base de la unidad) a los dos lados de la falla. El desplazamiento por evento se calcula en Eventos con todas las separaciones.</p>");
+        "<div data-calc-sep='" + el.id + "'>" + sepHTML(el) + "</div><p class='nota'>Marca el mismo nivel (techo o base de la unidad) a los dos lados de la falla. El desplazamiento por evento sale en «El desplazamiento» con todas las separaciones.</p>");
     }
     h.push("<div class='acciones'>" +
       (el.puntos.length > 1 && el.tipo !== "separacion" ? "<button class='boton chico' type='button' data-accion='elemento-vertice' data-id='" + el.id + "'>Quitar último vértice</button><button class='boton chico' type='button' data-accion='elemento-invertir' data-id='" + el.id + "'>Invertir sentido</button>" : "") +
@@ -814,7 +914,7 @@
 
   // --- Datos del proyecto
   function panelDatos() {
-    var p = E.p, g = p.rejilla, h = [cab("Datos de la trinchera")];
+    var p = E.p, g = p.rejilla, h = [cab("Datos y foto")];
     h.push("<div class='rejilla-campos'>" +
       campo("Nombre del log", inp("p", "nombre", p.nombre), true) + campo("Sitio", inp("p", "sitio", p.sitio)) + campo("Falla", inp("p", "falla", p.falla)) +
       campo("Pared", inp("p", "pared", p.pared, "txt", " placeholder='Norte, T1E…'")) + campo("Azimut de la pared (°)", inp("p", "azimut", p.azimut, "num")) +
@@ -857,7 +957,7 @@
       (navigator.canShare ? "<button class='boton' type='button' data-accion='exp-compartir'>Compartir PNG</button>" : "") + "</div>" +
       "<p class='nota'>El PDF sale del diálogo de impresión del navegador (Guardar como PDF), con la página del tamaño de la figura para que conserve la escala. El SVG se edita en Inkscape o Illustrator.</p>");
     h.push("<h3>Datos</h3><div class='acciones'><button class='boton' type='button' data-accion='exp-json'>Proyecto (.json)</button><button class='boton' type='button' data-accion='exp-csv-m'>Muestras (.csv)</button><button class='boton' type='button' data-accion='exp-csv-e'>Eventos (.csv)</button><button class='boton' type='button' data-accion='oxcal-bajar'>OxCal (.oxcal)</button></div>" +
-      "<p class='nota'>El .json guarda todo el log (con la foto, si hay) y se abre en otro equipo desde Proyectos › Importar. Sirve de respaldo.</p>" + (L.respaldoPendiente(E.p) ? "<p class='aviso'>" + esc(L.respaldoPendiente(E.p)) + ".</p>" : "<p class='nota'>Este log está respaldado.</p>"));
+      "<p class='nota'>El .json guarda todo el log (con la foto, si hay) y se abre en otro equipo desde Mis trincheras › Importar. Sirve de respaldo.</p>" + (L.respaldoPendiente(E.p) ? "<p class='aviso'>" + esc(L.respaldoPendiente(E.p)) + ".</p>" : "<p class='nota'>Este log está respaldado.</p>"));
     return h.join("");
   }
   E.exp = { escala: 20, dpi: 300, edades: true, foto: false };
@@ -961,11 +1061,11 @@
   });
 
   // --- Método
-  function panelMetodo() { return cab("Método y referencias") + "<div class='texto-largo'>" + window.Metodo + "</div>"; }
+  function panelMetodo() { return cab("Cómo se calcula") + "<div class='texto-largo'>" + window.Metodo + "</div>"; }
 
   // --- Proyectos
   function panelProyectos() {
-    var h = [cab("Proyectos", "<button class='boton chico primario' type='button' data-accion='proy-nuevo'>+ Nuevo</button>")];
+    var h = [cab("Mis trincheras", "<button class='boton chico primario' type='button' data-accion='proy-nuevo'>+ Nuevo</button>")];
     h.push("<p class='intro'>Los logs se guardan solo en este equipo y funcionan sin conexión. Exporta el .json como respaldo.</p><div id='lista-proy' class='vacio'>Cargando…</div>");
     h.push("<div class='acciones'><button class='boton chico' type='button' data-accion='proy-importar'>Importar .json</button><button class='boton chico' type='button' data-accion='proy-ejemplo'>Abrir ejemplo</button></div>");
     setTimeout(function () {
@@ -1001,17 +1101,41 @@
   });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") guardar(); });
 
-  A.iniciar().then(function () {
+  // Las fichas y el informe se cargan después de este archivo: se espera a que estén antes de mostrar nada.
+  var lista = new Promise(function (ok) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ok); else ok(); });
+  Promise.all([A.iniciar(), lista]).then(function () {
     A.pedirPersistencia();
     var ultimo = null; try { ultimo = localStorage.getItem("lt-ultimo"); } catch (e) { /* nada */ }
     return ultimo ? A.leerProyecto(ultimo) : null;
   }).then(function (p) {
     if (p) abrirProyecto(p);
-    else { abrirProyecto(L.proyectoNuevo()); abrirPanel("proyectos"); }
-    if (p && L.respaldoPendiente(E.p)) toast(L.respaldoPendiente(E.p) + ". Exporta el .json en Exportar › Datos: si se borran los datos del navegador, el log se pierde.", 7000);
+    else abrirProyecto(L.proyectoNuevo());
+    ruta();
+    if (p && L.respaldoPendiente(E.p)) toast(L.respaldoPendiente(E.p) + ". Usa «Guardar copia»: si se borran los datos del navegador, el log se pierde.", 7000);
     if (!A.esPersistente()) toast("Este navegador no deja guardar (modo privado): exporta el .json antes de cerrar.", 6000);
   });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register("sw.js").catch(function () { /* sin conexión no pasa nada */ });
+  // El «#» de la dirección: #inicio, #ficha-capas, #informe, #log o una sección (#unidades, #exportar…).
+  function ruta() {
+    var h = location.hash.slice(1), F = window.Fichas;
+    if (/^ficha-/.test(h) && F.existe(h.slice(6))) F.abrir(h.slice(6), true);
+    else if (h === "informe") window.Informe.abrir(true);
+    else if (h === "log") { vista("detalle", "log", true); cerrarPanel(); }
+    else if (SECCIONES.indexOf(h) >= 0) { vista("detalle", h, true); abrirPanel(h); }
+    else vista("inicio", "inicio", true);
+  }
+  window.addEventListener("popstate", ruta);
+  $("v-inicio").addEventListener("click", function () { vista("inicio"); });
+
+  // Lo que usan las fichas y el informe.
+  window.Trinchera = {
+    p: function () { return E.p; }, vista: vista, accion: accion, toast: toast, copiar: copiar, esc: esc, n2: n2, opciones: opciones, enlazar: enlazar, gps: gps,
+    abrirPanel: function (id) { vista("detalle", id || "log"); if (id) abrirPanel(id); else cerrarPanel(); },
+    cambiar: function (fn) { var antes = instantanea(), r = fn(E.p); confirmar(antes); tras({ panel: true }); return r; },
+    guardar: guardarLuego, instantanea: instantanea, confirmar: confirmar, refrescar: function () { redibujarLuego(); cabecera(); },
+    nuevaUnidad: nuevaUnidad, nuevoEvento: nuevoEvento, nuevaMuestra: nuevaMuestra, nuevaSeparacion: nuevaSeparacion, mover: mover, unidad: unidadPorId, evento: eventoPorId, elemento: elementoPorId,
+    foto: function () { return E.fotoURL; }, nombreArchivo: nombreArchivo
+  };
   window.__lt = E; // para las pruebas de interfaz
 })();

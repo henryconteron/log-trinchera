@@ -1,10 +1,12 @@
-/* Log de trinchera: texto de la pestaña Método (convenciones, cálculos y referencias). */
+/* Log de trinchera: texto de «Cómo se calcula» (convenciones, cálculos y referencias). */
 (function (raiz) {
   "use strict";
   var tabla = (raiz.Log ? raiz.Log.EVIDENCIAS : []).filter(function (e) { return e.calidad !== null; })
     .map(function (e) { return "<tr><td>" + e.calidad + "</td><td>" + e.nombre + "</td></tr>"; }).join("");
   raiz.Metodo = [
     "<p>La herramienta reemplaza el papel milimetrado del log de campo: dibujas sobre una rejilla en metros, a escala real, y el dibujo queda ligado a las unidades, los eventos y las muestras para calcular edades y desplazamientos. No interpreta la trinchera por ti; ordena y hace explícitos los criterios.</p>",
+    "<p>Las fichas y las secciones de «Más detalle» son dos vistas de los mismos datos, con el mismo orden, nombre y color. Puedes empezar por cualquiera. Una muestra o una separación anotada en su ficha cuenta en los cálculos, pero no sale en el dibujo hasta que le des su lugar con «Ubicar en el dibujo».</p>",
+    "<p>El corte de las fichas y del informe es un esquema sin escala: todas las capas tienen el mismo grosor y el salto solo indica cuántos sismos cortan cada una. No se mide sobre él. El dibujo de la pared sí está a escala.</p>",
 
     "<h3>1. Rejilla y coordenadas</h3>",
     "<p>x crece a lo largo de la pared y z hacia arriba, en metros. La rejilla imita las cuerdas clavadas en la pared, que suelen ir cada 1 m en horizontal y cada 0.5 m en vertical (Scharer et al., 2014). La figura exportada no tiene exageración vertical y se dibuja a la escala que elijas (1:10 a 1:100).</p>",
@@ -17,16 +19,16 @@
     "<li>Muestras: cuadrado para radiocarbono, círculo para luminiscencia y triángulo para otros métodos. Una muestra excluida se dibuja hueca.</li>",
     "<li>Los tramados de litología son propios, en el estilo de los patrones de la sección 37 de la norma FGDC; no reproducen sus archivos.</li></ul>",
 
-    "<h3>3. Unidades y orden estratigráfico</h3>",
-    "<p>La lista de Unidades va de la más joven (arriba) a la más antigua. Ese orden es la base de todos los cálculos: decide qué muestras quedan por debajo o por encima de cada evento. Marca como «cuña coluvial» los depósitos derivados del escarpe; su arquitectura (elementos detríticos y de lavado) se describe en Nelson (1992) y McCalpin (2009).</p>",
+    "<h3>3. Las capas y su orden</h3>",
+    "<p>La lista de capas (unidades) va de la más joven (arriba) a la más antigua. Ese orden es la base de todos los cálculos: decide qué muestras quedan por debajo o por encima de cada evento. Marca como «cuña coluvial» los depósitos derivados del escarpe; su arquitectura (elementos detríticos y de lavado) se describe en Nelson (1992) y McCalpin (2009).</p>",
 
-    "<h3>4. Eventos y calidad de la evidencia</h3>",
+    "<h3>4. Los sismos y la calidad de la evidencia</h3>",
     "<p>Un horizonte de evento es la superficie del terreno en el momento del sismo; en la pared se ve como una discordancia (McCalpin, 2009). En la herramienta cada evento se define por la unidad más joven que deforma: el sismo ocurrió después de depositarse esa unidad y antes de la siguiente.</p>",
     "<p>Cada evidencia se califica de 0 a 5 con la tabla 1 de Scharer et al. (2014), basada en Scharer et al. (2007). La calidad sube cuanto más seguro es que la deformación vino de un sismo distinto y que se identifica el horizonte exacto:</p>",
     "<table class='tabla'><thead><tr><th>Calidad</th><th>Evidencia</th></tr></thead><tbody>" + tabla + "</tbody></table>",
     "<p>Para cada evento se resumen el número de observaciones (Obs), la suma (Rs), el máximo (Rm) y el promedio (Ra) de la calidad, como en Scharer et al. (2007). Ellos encontraron que Rs, Rm y la suma de los indicadores de mejor calidad son los que mejor se relacionan con la calidad del sismo interpretado, pero que ninguna medida da un umbral claro. La herramienta no decide si un evento es real; te da los números para defenderlo. «Otra» sirve para evidencias fuera de la tabla, como la licuefacción; ahí la calidad la asignas tú.</p>",
 
-    "<h3>5. Edad de los eventos</h3>",
+    "<h3>5. Edad de los sismos</h3>",
     "<p>Cada muestra se convierte en un rango de edad calendario en años AP (antes de 1950):</p>",
     "<ul><li>Radiocarbono: el rango calibrado a 2σ que escribas (de OxCal, CALIB o el laboratorio). La edad ¹⁴C sin calibrar no se usa en el cálculo simple; sí en el modelo OxCal.</li>",
     "<li>Luminiscencia: la edad se cuenta desde el año del muestreo, así que en años AP es edad − (año del muestreo − 1950), con ± 2σ.</li>",
@@ -34,20 +36,23 @@
     "<p>Un evento es más joven que todas las muestras de la unidad que deforma y de las unidades más antiguas, y más antiguo que todas las muestras de las unidades más jóvenes. Con los rangos 2σ:</p>",
     "<p><b>límite antiguo</b> = mínimo de las edades máximas de las muestras de abajo<br><b>límite joven</b> = máximo de las edades mínimas de las muestras de arriba</p>",
     "<p>Es una envolvente conservadora: no supone nada sobre dónde cae el evento dentro del intervalo. Si las muestras de arriba resultan más antiguas que las de abajo, la herramienta avisa: lo más común es carbón detrítico retrabajado, que da edades más viejas que la capa. Puedes excluir esa muestra o escribir la edad del evento a mano.</p>",
-    "<p>Para un resultado más ajustado, la pestaña Eventos genera un modelo de secuencia para OxCal: las unidades en orden como fases, sus muestras (R_Date para radiocarbono, C_Date para luminiscencia en años calendario) y cada evento como una fecha sin datar entre ellas, que es el enfoque de Lienkaemper y Bronk Ramsey (2009). La curva de calibración se elige en OxCal; en Ecuador, cerca del ecuador térmico, conviene revisar cuál corresponde.</p>",
+    "<p>Para un resultado más ajustado, la sección «Los sismos» genera un modelo de secuencia para OxCal: las unidades en orden como fases, sus muestras (R_Date para radiocarbono, C_Date para luminiscencia en años calendario) y cada evento como una fecha sin datar entre ellas, que es el enfoque de Lienkaemper y Bronk Ramsey (2009). La curva de calibración se elige en OxCal; en Ecuador, cerca del ecuador térmico, conviene revisar cuál corresponde.</p>",
 
-    "<h3>6. Desplazamiento por evento</h3>",
-    "<p>Con la herramienta Separación marcas el mismo nivel de una unidad (su base o su techo) a los dos lados de la falla. La separación vertical aparente S es la diferencia de altura entre esos dos puntos. Un marcador de una unidad está desplazado por todos los eventos que deforman esa unidad o una más joven. Si S(k) es la separación de los marcadores desplazados por los k eventos más recientes:</p>",
+    "<h3>6. El desplazamiento de cada sismo</h3>",
+    "<p>Con la herramienta Separación marcas el mismo nivel de una unidad (su base o su techo) a los dos lados de la falla; en la ficha escribes la medida directamente. La separación vertical aparente S es la diferencia de altura entre esos dos puntos. Un marcador de una unidad está desplazado por todos los eventos que deforman esa unidad o una más joven. Si S(k) es la separación de los marcadores desplazados por los k eventos más recientes:</p>",
     "<p><b>d(E<sub>k</sub>) = S(k) − S(k − 1)</b>, con S(0) = 0 y el error sumado en cuadratura.</p>",
     "<p>Es la idea de la retrodeformación en su versión más simple (McCalpin, 2009). Si das el buzamiento, el deslizamiento neto se estima como S / sen δ, lo que supone deslizamiento puro de buzamiento y una pared perpendicular al rumbo. En fallas de rumbo la separación vertical no mide el desplazamiento. No se estima el desplazamiento con el espesor de la cuña coluvial: Gray et al. (2022) advierten que depende de la geometría de la falla cerca de la superficie.</p>",
 
     "<h3>7. Enlace con la calculadora paleosísmica</h3>",
-    "<p>«Abrir en la calculadora» envía las edades de los eventos completos, del más reciente al más antiguo, a la pestaña Recurrencia y probabilidad, como rangos uniformes. La calculadora impone el orden estratigráfico con Monte Carlo. «Magnitud con este desplazamiento» envía el desplazamiento de un evento y el tipo de falla a la pestaña Escarpe y trinchera. Los datos viajan en el enlace y no pasan por ningún servidor.</p>",
+    "<p>«Abrir en la calculadora» envía las edades de los eventos completos, del más reciente al más antiguo, a su sección de recurrencia, como rangos uniformes. La calculadora impone el orden estratigráfico con Monte Carlo. «Magnitud con este desplazamiento» envía el desplazamiento de un evento y el tipo de falla a su sección de trinchera. Los datos viajan en el enlace y no pasan por ningún servidor.</p>",
 
     "<h3>8. Foto de la pared</h3>",
     "<p>La foto se ajusta con una transformación de semejanza (escala, giro y traslación) a partir de dos puntos de control. No corrige la distorsión del lente ni la perspectiva, así que sirve para calcar en campo, no como ortofoto. Para un fotomosaico a escala, el método habitual es el modelado 3D con estructura a partir del movimiento (Reitman et al., 2015).</p>",
 
-    "<h3>9. Guardado y privacidad</h3>",
+    "<h3>9. El informe</h3>",
+    "<p>Reúne lo que haya, aunque sea un solo dato, y separa cuatro cosas: los resultados, lo que se supuso para obtenerlos, lo que no cuadra y lo que falta. Las referencias son solo las de los métodos usados. No añade interpretación.</p>",
+
+    "<h3>10. Guardado y privacidad</h3>",
     "<p>Todo se guarda en el navegador de este equipo (IndexedDB) y la página funciona sin conexión después de abrirla una vez. Nada se envía a ningún servidor. Si borras los datos del navegador se pierden los logs: exporta el .json como respaldo.</p>",
 
     "<h3>Referencias</h3><ul class='ref'>",

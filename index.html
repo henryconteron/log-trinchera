@@ -3,41 +3,63 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Log digital de trinchera paleosísmica para dibujar en campo con el celular: unidades, contactos, fallas, cuñas coluviales, muestras y horizontes de evento. Exporta la figura y pasa los eventos a la calculadora paleosísmica.">
-  <meta name="theme-color" content="#9a4a17">
+  <meta name="theme-color" content="#ffffff">
   <title>Log de trinchera</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/estilo.css">
+  <link rel="preload" href="vendor/letras/fredoka.woff2" as="font" type="font/woff2" crossorigin="">
+  <link rel="stylesheet" href="css/estilo.css?v=7">
 </head>
-<body>
-<div class="app">
-  <header class="barra">
-    <button class="icono" id="b-proyectos" type="button" aria-label="Proyectos" title="Proyectos">
-      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    </button>
-    <svg class="logo" viewBox="0 0 64 48" aria-hidden="true">
-      <rect fill="#d9b38c" x="0" y="10" width="34" height="10"/><rect fill="#b5764a" x="0" y="20" width="34" height="10"/><rect fill="#7c5a43" x="0" y="30" width="34" height="18"/>
-      <rect fill="#d9b38c" x="30" y="20" width="34" height="10"/><rect fill="#b5764a" x="30" y="30" width="34" height="10"/><rect fill="#7c5a43" x="30" y="40" width="34" height="8"/>
-      <path d="M26 48L38 6" stroke="#b3261e" stroke-width="3" stroke-linecap="round"/>
-    </svg>
-    <div class="titulo"><b id="t-nombre">Log de trinchera</b><small id="t-estado">Sin conexión no hace falta: todo se guarda en este equipo</small></div>
-    <button class="icono" id="b-deshacer" type="button" aria-label="Deshacer" title="Deshacer" disabled>
-      <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>
-    </button>
-    <button class="icono" id="b-rehacer" type="button" aria-label="Rehacer" title="Rehacer" disabled>
-      <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg>
-    </button>
-  </header>
+<body data-vista="inicio">
+<header class="barra">
+  <button class="boton volver" id="v-inicio" type="button">Inicio</button>
+  <div class="titulo"><h1 id="t-nombre">Log de trinchera</h1><small id="t-estado">Todo se guarda en este equipo</small></div>
+  <button class="icono" id="b-deshacer" type="button" aria-label="Deshacer" title="Deshacer" disabled>
+    <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>
+  </button>
+  <button class="icono" id="b-rehacer" type="button" aria-label="Rehacer" title="Rehacer" disabled>
+    <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg>
+  </button>
+  <button class="boton" id="v-informe" type="button">Informe</button>
+  <button class="boton suave" id="b-proyectos" type="button">Mis trincheras</button>
+</header>
 
+<main class="vistas" id="vistas">
+  <section id="inicio" class="vista-inicio" aria-label="Inicio">
+    <div class="estudio" id="estudio"></div>
+    <h2 class="ini-tit">¿Qué tienes de la trinchera?</h2>
+    <p class="ini-sub">Toca lo que tengas, en el orden que quieras. Con un solo dato ya sale un informe.</p>
+    <div class="fichas" id="fichas"></div>
+    <div class="ini-informe" id="ini-informe"></div>
+    <div class="ini-pie">
+      <button type="button" class="boton suave" data-hacer="ejemplo">Abrir un ejemplo</button>
+      <button type="button" class="boton suave" data-hacer="copia">Guardar copia</button>
+      <button type="button" class="boton suave" data-hacer="exportar">Exportar</button>
+      <button type="button" class="boton suave" data-hacer="metodo">Cómo se calcula</button>
+    </div>
+  </section>
+  <section id="vista-ficha" class="vista-ficha" aria-label="Ficha"></section>
+  <section id="vista-informe" class="vista-informe" aria-label="Informe">
+    <div class="inf-barra">
+      <button type="button" class="boton" id="n-pdf">Guardar en PDF</button>
+      <button type="button" class="boton suave" id="n-copiar">Copiar texto</button>
+      <button type="button" class="boton suave" id="n-calc">Recurrencia en la calculadora</button>
+    </div>
+    <article class="hoja" id="hoja"></article>
+  </section>
+</main>
+
+<div class="app">
   <nav class="pestanas" aria-label="Secciones">
-    <button type="button" data-panel="" class="activa">Log</button>
-    <button type="button" data-panel="unidades">Unidades<span class="cuenta" id="n-unidades"></span></button>
-    <button type="button" data-panel="eventos">Eventos<span class="cuenta" id="n-eventos"></span></button>
-    <button type="button" data-panel="muestras">Muestras<span class="cuenta" id="n-muestras"></span></button>
-    <button type="button" data-panel="datos">Datos</button>
+    <button type="button" data-panel="" class="activa">El dibujo</button>
+    <button type="button" data-panel="unidades">Las capas<span class="cuenta" id="n-unidades"></span></button>
+    <button type="button" data-panel="muestras">Las muestras<span class="cuenta" id="n-muestras"></span></button>
+    <button type="button" data-panel="eventos">Los sismos<span class="cuenta" id="n-eventos"></span></button>
+    <button type="button" data-panel="desplazamiento">El desplazamiento</button>
+    <button type="button" data-panel="datos">Datos y foto</button>
     <button type="button" data-panel="exportar">Exportar</button>
-    <button type="button" data-panel="metodo">Método</button>
+    <button type="button" data-panel="metodo">Cómo se calcula</button>
   </nav>
 
   <div class="cuerpo">
@@ -73,10 +95,12 @@
 <div class="toast oculto" id="toast" role="status"></div>
 <div id="impresion"></div>
 
-<script src="vendor/nucleo/nucleo.js"></script>
-<script src="js/modelo.js"></script>
-<script src="js/dibujo.js"></script>
-<script src="js/almacen.js"></script>
-<script src="js/metodo.js"></script>
-<script src="js/app.js"></script>
+<script src="vendor/nucleo/nucleo.js?v=7"></script>
+<script src="js/modelo.js?v=7"></script>
+<script src="js/dibujo.js?v=7"></script>
+<script src="js/almacen.js?v=7"></script>
+<script src="js/metodo.js?v=7"></script>
+<script src="js/app.js?v=7"></script>
+<script src="js/informe.js?v=7"></script>
+<script src="js/fichas.js?v=7"></script>
 </body></html>

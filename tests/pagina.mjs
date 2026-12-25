@@ -1,6 +1,6 @@
 // Prueba de la página completa en Chrome sin ventana. No necesita instalar nada: solo Node 22 y Chrome.
 // Uso: node tests/pagina.mjs   (CHROME=/ruta/al/navegador si no lo encuentra)
-// Recorre todas las pestañas en escritorio y en celular y falla si hay errores de JavaScript, archivos
+// Recorre todas las secciones, las fichas y el informe en escritorio y en celular y falla si hay errores de JavaScript, archivos
 // propios que no cargan, bloqueos de la política de seguridad o contenido más ancho que la pantalla.
 // Los servicios externos (mapas de fondo, USGS…) pueden fallar sin que falle la prueba.
 import { createServer } from "node:http";
@@ -51,7 +51,7 @@ ws.onmessage = ({ data }) => {
 const pedir = (method, params = {}, sessionId) => new Promise((ok, mal) => { espera.set(++numero, [ok, mal]); ws.send(JSON.stringify({ id: numero, method, params, sessionId })); });
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const fallos = []; let pestanas = 0;
+const fallos = []; let pestanas = 0, fichas = 0;
 async function revisar(nombre, ancho, alto, movil) {
   const { targetId } = await pedir("Target.createTarget", { url: "about:blank" });
   const { sessionId: s } = await pedir("Target.attachToTarget", { targetId, flatten: true });
@@ -81,6 +81,64 @@ async function revisar(nombre, ancho, alto, movil) {
     const x = await sobra();
     if (x > 1) fallos.push(`${nombre}: «${cual}» se sale ${x} px de la pantalla`);
   }
+  // Segunda visita, con un proyecto guardado: el inicio y una ficha enlazada se muestran.
+  for (const [h, que] of [["", "[data-ficha]"], ["#ficha-sismos", "#vista-ficha .f-caja"], ["#informe", "#hoja *"]]) {
+    await pedir("Page.navigate", { url: "about:blank" }, s); await pausa(150);
+    await pedir("Page.navigate", { url: base + h }, s); await pausa(1200);
+    if (!(await evaluar(`document.querySelectorAll('${que}').length`))) fallos.push(`${nombre}: al volver, «${h || "inicio"}» sale vacío`);
+  }
+  await evaluar("Trinchera.vista('inicio')"); await pausa(200);
+  // Mismo orden, nombre y color en las tarjetas y en el modo completo.
+  const mismo = await evaluar(`(() => {
+    const t = [...document.querySelectorAll('[data-ficha] .ficha-nombre')].map((x) => x.textContent), b = [...document.querySelectorAll('.pestanas button')].slice(0, t.length).map((x) => x.firstChild.textContent.trim());
+    return t.length === 5 && t.join() === b.join() ? '' : t.join() + ' / ' + b.join();
+  })()`);
+  if (mismo) fallos.push(nombre + ": las fichas y las secciones no coinciden: " + mismo);
+  // Recorrido desde cero, con toques reales en los botones: un dato, informe, todos los datos, ida y vuelta y «atrás».
+  const mal = await evaluar(`(async () => {
+    const e = (ms) => new Promise((x) => setTimeout(x, ms)), id = (x) => document.getElementById(x), v = id('vista-ficha'), malas = [], T = Trinchera;
+    const vista = () => document.body.dataset.vista, valor = () => v.querySelector('.f-valor, .f-filas').textContent.replace(/\\s+/g, ' ').trim();
+    const clic = async (s, r) => { const b = (r || document).querySelector(s); if (!b) throw new Error('falta ' + s); b.click(); await e(60); };
+    const pon = async (s, x) => { const i = v.querySelector(s); if (!i) throw new Error('falta ' + s); i.value = x; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); await e(40); };
+    const espero = (c, t) => { if (!c) malas.push(t); };
+    const capa = (c) => clic('.f-chips.capas button:nth-child(' + c + ')', v);
+    const abre = async (k) => { await clic('#v-inicio'); await clic('[data-ficha=' + k + ']'); await e(60); };
+    T.accion('proy-nuevo'); await e(400);
+    espero(vista() === 'inicio', 'una trinchera nueva abre el inicio');
+    for (const k of Fichas.lista.slice(1)) { await abre(k); espero(document.documentElement.scrollWidth <= innerWidth + 1, 'la ficha vacía ' + k + ' se sale'); espero(/^(Aún sin|Sin)/.test(valor()), 'ficha vacía ' + k + ': ' + valor()); }
+    Informe.abrir(); await e(60); espero(/Todavía no hay datos/.test(id('hoja').textContent) && id('n-pdf').disabled, 'informe sin datos');
+    // Un solo dato: una muestra con edad, sin capas ni sismos.
+    await abre('muestras'); await clic('[data-nuevo=muestra]', v); await pon('[data-c=calMin]', '1200'); await pon('[data-c=calMax]', '1300');
+    espero(/1.?200 a 1.?300/.test(valor()), 'edad de la muestra: ' + valor());
+    Informe.abrir(); await e(60); espero(!id('n-pdf').disabled && /M-1/.test(id('hoja').textContent) && /1.200 a 1.300/.test(Informe.texto()), 'informe con un solo dato');
+    // Todo: tres capas, dos muestras, un sismo entre ellas y su separación.
+    await abre('capas'); for (const m of ['suelo', 'limo', 'grava']) await clic('[data-material=' + m + ']', v);
+    espero(/^3/.test(valor()), 'capas: ' + valor());
+    await abre('muestras'); await capa(1); await clic('[data-nuevo=muestra]', v); await capa(2); await pon('[data-c=calMin]', '2100'); await pon('[data-c=calMax]', '2400');
+    await clic('[data-sigue]', v); await clic('[data-nuevo=evento]', v); await capa(2);
+    espero(/^1.?200 a 2.?400/.test(valor()), 'edad del sismo: ' + valor());
+    await clic('[data-sigue]', v); await pon('[data-sep-capa]', '0,8'); await pon('[data-c=buzamiento]', '53,13');
+    espero(/^0,8 m/.test(valor()) && /1 m/.test(v.querySelector('.f-nota').textContent), 'salto: ' + v.querySelector('.f-res').textContent);
+    // Ida y vuelta con el mismo dato.
+    await clic('[data-detalle]', v); espero(vista() === 'detalle' && id('panel').querySelector('[data-sep]').value.replace(',', '.') === '0.8', 'más detalle lleva el salto');
+    await clic('[data-accion=menos]'); espero(vista() === 'ficha' && location.hash === '#ficha-desplazamiento', 'menos detalle vuelve a su ficha');
+    history.back(); await e(250); espero(vista() === 'detalle', 'atrás vuelve al detalle'); history.back(); await e(250); espero(location.hash === '#ficha-desplazamiento', 'atrás vuelve a la ficha: ' + location.hash);
+    history.back(); await e(250); espero(location.hash === '#ficha-sismos', 'atrás vuelve a los sismos: ' + location.hash);
+    // Lo anotado en fichas no aparece dibujado.
+    espero(!id('g-contenido').querySelector('[data-id]') && Log.ubicados(T.p()).length === 0, 'aparecen en el dibujo datos sin lugar');
+    // Informe con todo y texto hostil.
+    T.cambiar((p) => { p.falla = '<b id=malo>X'; p.notas = '<img src=x>'; p.unidades[0].nombre = '<i id=malo2>'; p.unidades[0].codigo = "U'<b>"; });
+    Informe.abrir(); await e(80);
+    const h = id('hoja').textContent, t = Informe.texto();
+    espero(!id('malo') && !id('malo2') && !id('hoja').querySelector('img') && /<b id=malo>X/.test(h), 'el informe no escapa el texto');
+    for (const x of ['0,8', 'Los sismos', 'Qué se supuso', 'Referencias']) espero(h.includes(x), 'el informe no dice «' + x + '»');
+    espero(/0,8/.test(t) && !/undefined|NaN|null|\\[object/.test(t + h), 'texto del informe');
+    espero(document.documentElement.scrollWidth <= innerWidth + 1, 'el informe se sale de la pantalla');
+    dispatchEvent(new Event('beforeprint')); espero(document.body.classList.contains('imprime') && /^Informe/.test(document.title), 'impresión del informe'); dispatchEvent(new Event('afterprint')); espero(document.title === 'Log de trinchera', 'título tras imprimir: ' + document.title);
+    await clic('#v-inicio'); espero(document.querySelectorAll('.ficha.lista').length === 4 && !id('malo'), 'marcas del inicio');
+    return malas;
+  })()`);
+  mal.forEach((x) => fallos.push(nombre + ": " + x)); fichas += 5;
   oyentes.splice(oyentes.indexOf(oir), 1);
   await pedir("Target.closeTarget", { targetId });
 }
@@ -92,5 +150,5 @@ ws.close(); proceso.kill(); servidor.close(); servidor.closeAllConnections();
 await new Promise((ok) => { if (proceso.exitCode !== null) ok(); else { proceso.on("exit", ok); setTimeout(ok, 3000).unref(); } });
 await rm(perfil, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
 [...new Set(fallos)].forEach((f) => console.log("FALLA " + f));
-console.log(fallos.length ? fallos.length + " fallos" : `Página OK: ${pestanas} pestañas revisadas en escritorio y celular`);
+console.log(fallos.length ? fallos.length + " fallos" : `Página OK: ${pestanas} secciones y ${fichas} fichas revisadas en escritorio y celular`);
 process.exit(fallos.length ? 1 : 0);
