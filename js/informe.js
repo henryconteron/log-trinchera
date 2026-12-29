@@ -7,8 +7,12 @@
   var L = window.Log, D = window.Dibujo, T = window.Trinchera, esc = T.esc;
   function $(id) { return document.getElementById(id); }
   var COLOR = { dibujo: "#8fd3f4", capas: "#f7b63e", muestras: "#ff9fc0", sismos: "#ff8467", desplazamiento: "#c3e04f" };
-  function miles(x) { return String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, "\u202f"); }
-  function m2(x) { return (Math.round(x * 100) / 100).toLocaleString("es", { maximumFractionDigits: 2 }); }
+  function miles(x) {
+    var partes = L.cifra(x).split(".");
+    partes[0] = partes[0].replace(/\B(?=(\d{3})+$)/g, "\u202f");
+    return partes.join(",");
+  }
+  function m2(x) { return x && Math.abs(x) < 0.005 ? L.cifra(L.metros(x)).replace(".", ",") : (Math.round(x * 100) / 100).toLocaleString("es", { maximumFractionDigits: 2 }); }
   function unir(l) { return l.length > 1 ? l.slice(0, -1).join(", ") + " y " + l[l.length - 1] : l.join(""); }
   function plural(n, uno, varios) { return n + " " + (n === 1 ? uno : varios); }
   function fecha(t) { return new Date(t).toLocaleDateString("es", { year: "numeric", month: "long", day: "numeric" }); }
@@ -65,7 +69,7 @@
       else if (!x.t) falta.push(x.cod + ": una muestra con edad que lo acote.");
       else if (!x.r.inconsistente && x.r.min == null) falta.push(x.cod + ": una muestra más joven, de una capa de encima.");
       else if (!x.r.inconsistente && x.r.max == null) falta.push(x.cod + ": una muestra más vieja, de la capa que rompe o de abajo.");
-      if (x.r.fuente !== "manual" && x.e.edadManual) revisar.push(x.cod + ": no se pudo leer la edad escrita a mano.");
+      if (x.r.fuente !== "manual" && x.e.edadManual.trim()) revisar.push(x.cod + ": no se pudo leer la edad escrita a mano. Los límites mostrados proceden de las muestras. Corrige o borra la entrada antes de enviar las edades.");
     });
     for (var i = 1; i < eventos.length; i++) {
       var a = eventos[i - 1].r, b = eventos[i].r;
@@ -83,7 +87,7 @@
 
   // Datos de cabecera que sí están.
   function cabecera(p) {
-    return [["Trinchera", falla(p) ? propio(p) : ""], ["Sitio", p.sitio], ["Pared", p.pared + (p.pared && p.azimut !== "" ? ", azimut " + p.azimut + "°" : p.azimut !== "" ? "azimut " + p.azimut + "°" : "")],
+    return [["Origen", p.ejemplo ? "Ejemplo con datos inventados. No usar como mediciones de campo." : ""], ["Trinchera", falla(p) ? propio(p) : ""], ["Sitio", p.sitio], ["Pared", p.pared + (p.pared && p.azimut !== "" ? ", azimut " + p.azimut + "°" : p.azimut !== "" ? "azimut " + p.azimut + "°" : "")],
       ["Coordenadas", p.lat !== "" && p.lon !== "" ? p.lat + ", " + p.lon : ""], ["Tipo de falla", p.eventos.length || p.elementos.length ? { N: "Normal", R: "Inversa", SS: "De rumbo", ALL: "Sin definir" }[p.tipoFalla] : ""],
       ["Autores", p.autores], ["Fecha de campo", p.fecha ? fecha(p.fecha + "T12:00") : ""], ["Fecha del informe", fecha(Date.now())]].filter(function (z) { return z[1]; });
   }
@@ -105,14 +109,17 @@
   function tiempo(R) {
     var filas = [];
     R.eventos.forEach(function (x) { if (x.t && !x.r.inconsistente) filas.push({ et: x.cod, a: x.r.min, b: x.r.max, color: x.color, ev: true }); });
-    R.muestras.forEach(function (m) { var e = !m.excluir && edadMuestra(m); if (e) filas.push({ et: m.codigo, a: Math.max(0, e.min), b: e.max }); });
+    R.muestras.forEach(function (m) { var e = !m.excluir && edadMuestra(m); if (e) filas.push({ et: m.codigo, a: e.min, b: e.max }); });
     if (filas.length < 2 || !R.eventos.length) return "";
-    var max = Math.max.apply(null, filas.map(function (z) { return Math.max(z.a || 0, z.b || 0); })) || 1;
-    var paso = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].filter(function (s) { return max / s <= 5; })[0] || 200000, fin = Math.ceil(max * 1.02 / paso) * paso, marcas = [];
-    for (var t = 0; t <= fin; t += paso) marcas.push(t);
-    var x = function (v) { return +(100 * Math.max(0, v) / fin).toFixed(2); };
+    var min = Math.min(0, Math.min.apply(null, filas.map(function (z) { return Math.min(z.a || 0, z.b || 0); })));
+    var max = Math.max(0, Math.max.apply(null, filas.map(function (z) { return Math.max(z.a || 0, z.b || 0); })));
+    var ancho = max - min || 1;
+    var paso = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].filter(function (s) { return ancho / s <= 5; })[0] || Math.ceil(ancho / 5);
+    var inicio = Math.floor(min / paso) * paso, fin = Math.ceil((max || 1) / paso) * paso, marcas = [];
+    for (var t = inicio; t <= fin; t += paso) marcas.push(t);
+    var x = function (v) { return (100 * ((v - inicio) / (fin - inicio))).toFixed(2); };
     return "<div class='cmp tiempo'>" + filas.map(function (z) {
-      var a = x(z.a == null ? 0 : z.a), b = x(z.b == null ? fin : z.b), abierta = z.a == null ? " abre-a" : z.b == null ? " abre-b" : "";
+      var a = x(z.a == null ? inicio : z.a), b = x(z.b == null ? fin : z.b), abierta = z.a == null ? " abre-a" : z.b == null ? " abre-b" : "";
       return "<div class='cmp-fila" + (z.ev ? " es-ev" : "") + "'><p>" + esc(z.et) + "</p><div class='cmp-eje'>" + marcas.map(function (q) { return "<s style='left:" + x(q) + "%'></s>"; }).join("") +
         "<i class='" + abierta + "' style='left:" + a + "%;right:" + (100 - b).toFixed(2) + "%" + (z.color ? ";--tono:" + z.color : "") + "'></i></div></div>";
     }).join("") + "<div class='cmp-num' aria-hidden='true'>" + marcas.map(function (q) { return "<span style='left:" + x(q) + "%'>" + miles(q) + "</span>"; }).join("") + "</div></div>" +
@@ -175,7 +182,7 @@
       seccion("Las muestras", R.muestras.length ? "<table class='tabla'><thead><tr><th>Muestra</th><th>Capa</th><th>Método</th><th>Años AP, 2σ</th></tr></thead><tbody>" + R.muestras.map(function (m) {
         var e = edadMuestra(m), u = T.unidad(m.unidad);
         return "<tr><td><b>" + esc(m.codigo) + "</b>" + (m.laboratorio ? "<small>" + esc(m.laboratorio) + "</small>" : "") + "</td><td>" + (u ? esc(u.codigo) : "Sin capa") + "</td><td>" + { "14C": "Radiocarbono", OSL: "Luminiscencia", otro: "Otro" }[m.metodo] + (m.material ? ", " + esc(m.material) : "") + "</td><td>" +
-          (e ? miles(Math.max(0, e.min)) + " a " + miles(e.max) : "Sin edad") + (m.excluir ? "<small>Excluida</small>" : "") + "</td></tr>";
+          (e ? miles(e.min) + " a " + miles(e.max) : "Sin edad") + (m.excluir ? "<small>Excluida</small>" : "") + "</td></tr>";
       }).join("") + "</tbody></table>" : "") +
       seccion("Notas", p.notas.trim() ? "<p class='inf-notas'>" + esc(p.notas.trim()) + "</p>" : "") +
       seccion("Qué se supuso", R.sup.length ? lista(R.sup) : "") + seccion("Qué falta", R.falta.length ? lista(R.falta) : "") +
@@ -193,7 +200,7 @@
       if (x.d.neto != null) l.push("Deslizamiento neto: " + m2(x.d.neto) + (x.d.sigmaNeto > 0 ? " ± " + m2(x.d.sigmaNeto) : "") + " m");
     });
     if (p.unidades.length) l = l.concat(["", "CAPAS, DE LA MÁS JOVEN A LA MÁS ANTIGUA"], p.unidades.map(function (u) { return u.codigo + (u.nombre ? " " + u.nombre : "") + (u.litologia !== "otra" ? ": " + L.buscar(L.LITOLOGIAS, u.litologia).nombre.toLowerCase() : "") + (u.descripcion ? ". " + u.descripcion : ""); }));
-    if (R.muestras.length) l = l.concat(["", "MUESTRAS, AÑOS AP A 2σ"], R.muestras.map(function (m) { var e = edadMuestra(m), u = T.unidad(m.unidad); return m.codigo + (u ? " en " + u.codigo : "") + ": " + (e ? miles(Math.max(0, e.min)) + " a " + miles(e.max) : "sin edad") + (m.excluir ? ", excluida" : ""); }));
+    if (R.muestras.length) l = l.concat(["", "MUESTRAS, AÑOS AP A 2σ"], R.muestras.map(function (m) { var e = edadMuestra(m), u = T.unidad(m.unidad); return m.codigo + (u ? " en " + u.codigo : "") + ": " + (e ? miles(e.min) + " a " + miles(e.max) : "sin edad") + (m.excluir ? ", excluida" : ""); }));
     [["¿CUADRAN LOS DATOS?", R.revisar], ["NOTAS", p.notas.trim() ? [p.notas.trim()] : []], ["QUÉ SE SUPUSO", R.sup], ["QUÉ FALTA", R.falta], ["REFERENCIAS", Object.keys(REFS).filter(function (k) { return R.refs[k]; }).map(function (k) { return REFS[k]; })]].forEach(function (z) { if (z[1].length) l = l.concat(["", z[0]], z[1]); });
     return l.join("\n").replace(/\u202f|\u00a0/g, " ");
   }

@@ -26,6 +26,7 @@ let ok = 0; const bien = (c, m) => { assert.ok(c, m); ok++; console.log("  ✓ "
   const cdp = await pg.createCDPSession();
   await cdp.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: descargas });
   await pg.goto(LOG, { waitUntil: "networkidle0" });
+  await pg.waitForFunction(() => !!window.__lt?.p);
 
   const estado = () => pg.evaluate(() => JSON.parse(JSON.stringify({ p: window.__lt.p, sel: window.__lt.sel, panel: window.__lt.panel })));
   const clic = sel => pg.evaluate(s => document.querySelector(s).click(), sel);
@@ -38,7 +39,9 @@ let ok = 0; const bien = (c, m) => { assert.ok(c, m); ok++; console.log("  ✓ "
 
   // 1. Proyecto nuevo y rejilla.
   await clic("#b-proyectos"); await espera(200);
-  await clic("[data-accion='proy-nuevo']"); await espera(400);
+  const idAnterior = (await estado()).p.id;
+  await clic("[data-accion='proy-nuevo']");
+  await pg.waitForFunction(id => window.__lt.p.id !== id, {}, idAnterior);
   bien(await pg.evaluate(() => document.body.dataset.vista) === "inicio", "una trinchera nueva abre el inicio con sus fichas");
   await clic("[data-ficha='dibujo']"); await espera(300);
 
@@ -118,13 +121,15 @@ let ok = 0; const bien = (c, m) => { assert.ok(c, m); ok++; console.log("  ✓ "
   await espera(800);
   const id = (await estado()).p.id;
   await pg.reload({ waitUntil: "networkidle0" }); await espera(500);
+  await pg.waitForFunction(() => !!window.__lt?.p);
   st = await estado();
   bien(st.p.id === id && st.p.elementos.length === antes, "al recargar sigue el mismo log");
 
   // 10. Ejemplo, eventos y enlace a la calculadora.
   bien(await pg.evaluate(() => document.body.dataset.vista) === "detalle", "y en la misma sección donde estaba");
   await clic("#v-inicio"); await espera(200); await clic("#b-proyectos"); await espera(300);
-  await clic("[data-accion='proy-ejemplo']"); await espera(400);
+  await clic("[data-accion='proy-ejemplo']");
+  await pg.waitForFunction(() => window.__lt.p.eventos.length === 2);
   await clic(".pestanas [data-panel='eventos']"); await espera(300);
   const txt = await pg.$eval("#resumen-calc pre", e => e.textContent);
   bien(txt === "795-1610\n2380-3824", "edades listas para la calculadora");

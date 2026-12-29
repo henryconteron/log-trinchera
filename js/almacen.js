@@ -39,9 +39,39 @@
       try { if (navigator.storage && navigator.storage.persist) return navigator.storage.persist(); } catch (e) { /* nada */ }
       return Promise.resolve(false);
     },
-    guardarProyecto: function (p) {
-      if (!db) { memoria.proyectos[p.id] = JSON.parse(JSON.stringify(p)); return Promise.resolve(); }
-      return tx("proyectos", "readwrite", function (s) { return s.put(p); });
+    // Comprobar y escribir en la misma transacción. Otra pestaña puede haber
+    // modificado o eliminado el proyecto desde que lo abrimos.
+    guardarProyecto: function (p, esperada, foto) {
+      function comprobar(actual) {
+        var version = actual ? actual.revision || actual.modificado : null;
+        if (esperada !== undefined && version !== esperada) {
+          throw new Error("Otra pestaña cambió o borró este log. Guarda una copia JSON antes de recargar.");
+        }
+      }
+      if (!db) {
+        return Promise.resolve().then(function () {
+          comprobar(memoria.proyectos[p.id]);
+          if (foto && p.foto) memoria.fotos[p.foto.clave] = foto;
+          memoria.proyectos[p.id] = JSON.parse(JSON.stringify(p));
+        });
+      }
+      return new Promise(function (ok, mal) {
+        var t = db.transaction(["proyectos", "fotos"], "readwrite");
+        var proyectos = t.objectStore("proyectos"), fotos = t.objectStore("fotos");
+        var leer = proyectos.get(p.id);
+        leer.onsuccess = function () {
+          var anterior = leer.result;
+          try {
+            comprobar(anterior);
+            if (anterior && anterior.foto && (!p.foto || anterior.foto.clave !== p.foto.clave)) fotos.delete(anterior.foto.clave);
+            // La foto pesa más que el log: se escribe solo si aún no está guardada.
+            if (foto && p.foto && !(anterior && anterior.foto && anterior.foto.clave === p.foto.clave)) fotos.put(foto, p.foto.clave);
+            proyectos.put(p);
+          } catch (e) { mal(e); t.abort(); }
+        };
+        t.oncomplete = function () { ok(); };
+        t.onabort = function () { mal(t.error || new Error("Guardado cancelado")); };
+      });
     },
     leerProyecto: function (id) {
       if (!db) return Promise.resolve(memoria.proyectos[id] || null);

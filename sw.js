@@ -2,10 +2,10 @@
 // Las páginas del mismo dominio comparten el almacén de cachés: aquí solo se tocan las que empiezan por PREFIJO.
 var PREFIJO = "log-trinchera-";
 // Al publicar cambios se sube este número y el «?v=» de index.html y de la lista: así nadie mezcla archivos de dos versiones.
-var VERSION = PREFIJO + "v7";
+var VERSION = PREFIJO + "v9";
 var ARCHIVOS = [
-  "./", "index.html", "manifest.webmanifest", "css/estilo.css?v=7",
-  "vendor/nucleo/nucleo.js?v=7", "js/modelo.js?v=7", "js/dibujo.js?v=7", "js/almacen.js?v=7", "js/metodo.js?v=7", "js/app.js?v=7", "js/informe.js?v=7", "js/fichas.js?v=7",
+  "./", "index.html", "manifest.webmanifest", "css/estilo.css?v=9",
+  "vendor/nucleo/nucleo.js?v=9", "js/modelo.js?v=9", "js/dibujo.js?v=9", "js/almacen.js?v=9", "js/metodo.js?v=9", "js/app.js?v=9", "js/informe.js?v=9", "js/fichas.js?v=9",
   "vendor/letras/fredoka.woff2", "vendor/letras/nunito-sans.woff2",
   "img/icono.svg", "img/icono-192.png", "img/icono-512.png"
 ];
@@ -25,6 +25,11 @@ self.addEventListener("fetch", function (e) {
     if (r && r.ok) { var copia = r.clone(); caches.open(VERSION).then(function (c) { c.put(e.request, copia); }); }
     return r;
   }).catch(function () {
-    return caches.match(e.request, { ignoreSearch: true }).then(function (r) { return r || caches.match("index.html"); });
+    return caches.open(VERSION).then(function (c) {
+      return c.match(e.request, { ignoreSearch: true }).then(function (r) {
+        if (r) return r;
+        return e.request.mode === "navigate" ? c.match("index.html") : Response.error();
+      });
+    });
   }));
 });

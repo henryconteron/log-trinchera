@@ -66,6 +66,7 @@
   // Contenido del log en coordenadas de dibujo: x·k, −z·k.
   // op: { k, u (unidad de trazo), pre (prefijo de ids), foto: {href}, seleccion, manijas, rejilla (bool), etiquetasRejilla (bool) }
   function contenido(p, op) {
+    if (!L.rejillaValida(p.rejilla)) return "";
     p = Object.assign({}, p, { elementos: L.ubicados(p) });
     var k = op.k, u = op.u, pre = op.pre || "", g = p.rejilla, out = [];
     var unidades = {}; p.unidades.forEach(function (x) { unidades[x.id] = x; });
@@ -130,7 +131,7 @@
       var s = L.separacion(e), a = e.puntos[0], b = e.puntos[1];
       out.push("<path d='" + camino([a, [a[0], b[1]], b], k) + "' fill='none' stroke='#1d5fa8' stroke-width='" + f(0.8 * u) + "' stroke-dasharray='" + f(2 * u) + " " + f(1.5 * u) + "' data-id='" + e.id + "'/>");
       [a, b].forEach(function (q) { out.push("<circle cx='" + f(q[0] * k) + "' cy='" + f(-q[1] * k) + "' r='" + f(1.8 * u) + "' fill='#1d5fa8'/>"); });
-      out.push(texto(a[0] * k + 2.5 * u, -(a[1] + b[1]) / 2 * k, "S = " + s.vertical.toFixed(2) + " m", 8.5 * u, "fill='#1d5fa8' " + halo(u)));
+      out.push(texto(a[0] * k + 2.5 * u, -(a[1] + b[1]) / 2 * k, "S = " + (s.vertical && s.vertical < 0.005 ? L.cifra(L.metros(s.vertical)) : s.vertical.toFixed(2)) + " m", 8.5 * u, "fill='#1d5fa8' " + halo(u)));
     });
     // Etiquetas de unidades.
     orden.forEach(function (e) {
@@ -174,8 +175,8 @@
   function num2(x) { var r = Math.round(x * 100) / 100; return String(r).replace(".", ","); }
   function edadCorta(m, p) {
     var e = L.edadMuestra(m, p.anioMuestreo);
-    if (e.error) return m.metodo === "14C" && m.edad > 0 ? " (" + Math.round(m.edad) + "±" + Math.round(m.sigma || 0) + " ¹⁴C AP)" : "";
-    return " (" + Math.max(0, Math.round(e.min)) + "–" + Math.round(e.max) + " AP)";
+    if (e.error) return m.metodo === "14C" && m.edad > 0 ? " (" + L.cifra(m.edad) + (m.sigma !== "" ? "±" + L.cifra(m.sigma) : "") + " ¹⁴C AP)" : "";
+    return " (" + L.cifra(e.min) + "–" + L.cifra(e.max) + " AP)";
   }
 
   // Figura completa para exportar, en milímetros a la escala elegida.

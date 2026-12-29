@@ -17,7 +17,8 @@
 
   // ------------------------------------------------------------ utilidades
   function esc(s) { return D.esc(s); }
-  function n2(x, d) { return x == null || !isFinite(x) ? "—" : (Math.round(x * Math.pow(10, d || 2)) / Math.pow(10, d || 2)).toLocaleString("es", { maximumFractionDigits: d == null ? 2 : d }); }
+  function ap(x) { return L.cifra(x).replace(".", ","); }
+  function n2(x, d) { if (d == null && x && Math.abs(x) < 0.005) return L.cifra(L.metros(x)).replace(".", ","); return x == null || !isFinite(x) ? "—" : (Math.round(x * Math.pow(10, d || 2)) / Math.pow(10, d || 2)).toLocaleString("es", { maximumFractionDigits: d == null ? 2 : d }); }
   var temporizadorToast = null;
   function toast(t, ms) {
     var el = $("toast"); el.textContent = t; el.classList.remove("oculto");
@@ -55,7 +56,7 @@
   }
   function botonesDeshacer() { $("b-deshacer").disabled = !E.deshacer.length; $("b-rehacer").disabled = !E.rehacer.length; }
   function restaurar(json) {
-    E.p = L.normalizar(JSON.parse(json));
+    E.p = L.normalizar(JSON.parse(json)); cargarFotoURL();
     if (E.sel && !elementoPorId(E.sel)) E.sel = null;
     tras({ panel: true });
   }
@@ -67,16 +68,47 @@
     if (!E.rehacer.length) return;
     E.deshacer.push(instantanea()); restaurar(E.rehacer.pop()); botonesDeshacer();
   });
-  var tGuardar = null;
+  var tGuardar = null, sesion = null;
   function guardarLuego() { clearTimeout(tGuardar); tGuardar = setTimeout(guardar, 500); }
   function guardar() {
-    if (!E.p) return Promise.resolve();
-    E.p.modificado = new Date().toISOString();
-    try { localStorage.setItem("lt-ultimo", E.p.id); } catch (e) { /* nada */ }
-    return A.guardarProyecto(JSON.parse(JSON.stringify(E.p))).then(function () {
-      var h = new Date();
-      $("t-estado").textContent = (A.esPersistente() ? "Guardado en este equipo, " : "Sin guardado permanente (modo privado), ") + h.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + (L.respaldoPendiente(E.p) ? ", sin copia" : "");
-    }).catch(function (err) { $("t-estado").textContent = "No se pudo guardar: " + (err && err.message || err); });
+    clearTimeout(tGuardar);
+    if (!E.p) return Promise.resolve(false);
+    var s = sesion;
+    // Un guardado tardío nunca sustituye el estado de la siguiente trinchera.
+    s.cola = s.cola.then(function () {
+      if (s !== sesion) return false;
+      var contenido = instantanea();
+      if (contenido === s.guardado) return true;
+      var copia = JSON.parse(contenido);
+      copia.modificado = new Date().toISOString();
+      copia.revision = L.nuevoId("r");
+      var foto = copia.foto && s.fotos.get(copia.foto.clave);
+      return A.guardarProyecto(copia, s.revision, foto).then(function () {
+        if (s !== sesion) return false;
+        s.revision = copia.revision;
+        s.guardado = contenido;
+        try { localStorage.setItem("lt-ultimo", copia.id); } catch (e) { /* nada */ }
+        if (contenido !== instantanea()) return false;
+        var h = new Date();
+        $("t-estado").textContent = (A.esPersistente() ? "Guardado en este equipo, " : "Sin guardado permanente (modo privado), ") + h.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }) + (L.respaldoPendiente(E.p) ? ", sin copia" : "");
+        return true;
+      });
+    }).catch(function (err) {
+      if (s === sesion) {
+        var aviso = "No se pudo guardar. " + (err && err.message || err) + " Exporta el JSON antes de cerrar.";
+        $("t-estado").textContent = aviso; toast(aviso, 10000);
+      }
+      return false;
+    });
+    return s.cola;
+  }
+  function cambiarMetodo(m, metodo) {
+    if (m.metodo === metodo) return;
+    if ([m.edad, m.sigma, m.calMin, m.calMax].some(function (v) { return v !== ""; })) {
+      m.edad = m.sigma = m.calMin = m.calMax = "";
+      toast("El método cambió. Escribe las edades del nuevo método o usa Deshacer para recuperar las anteriores.", 6500);
+    }
+    m.metodo = metodo;
   }
   // Después de un cambio en el proyecto.
   function tras(o) {
@@ -447,13 +479,15 @@
     if (E.fotoURL) { URL.revokeObjectURL(E.fotoURL); E.fotoURL = null; }
     E.fotoBlob = null;
     if (!E.p.foto) return Promise.resolve();
-    return A.leerFoto(E.p.foto.clave).then(function (b) {
-      if (b) { E.fotoBlob = b; E.fotoURL = URL.createObjectURL(b); }
+    var clave = E.p.foto.clave, s = sesion;
+    return Promise.resolve(s.fotos.get(clave) || A.leerFoto(clave)).then(function (b) {
+      if (s !== sesion || !E.p.foto || E.p.foto.clave !== clave) return;
+      if (b) { s.fotos.set(clave, b); E.fotoBlob = b; E.fotoURL = URL.createObjectURL(b); }
       redibujar();
     });
   }
   function procesarFoto(archivo) {
-    var url = URL.createObjectURL(archivo), img = new Image();
+    var url = URL.createObjectURL(archivo), img = new Image(), origen = sesion;
     img.onload = function () {
       var max = 2400, w = img.naturalWidth, h = img.naturalHeight, f = Math.min(1, max / Math.max(w, h));
       var c = document.createElement("canvas"); c.width = Math.round(w * f); c.height = Math.round(h * f);
@@ -461,14 +495,16 @@
       URL.revokeObjectURL(url);
       c.toBlob(function (blob) {
         if (!blob) { toast("No pude leer la foto."); return; }
-        var clave = "foto-" + E.p.id, g = E.p.rejilla;
+        if (origen !== sesion) return;
+        var clave = L.nuevoId("foto-"), g = E.p.rejilla;
         var s = Math.min((g.x1 - g.x0) / c.width, (g.z1 - g.z0) / c.height);
-        A.guardarFoto(clave, blob).then(function () {
+        sesion.fotos.set(clave, blob);
+        Promise.resolve().then(function () {
           var antes = instantanea();
           E.p.foto = { clave: clave, ancho: c.width, alto: c.height, opacidad: 0.75, visible: true, transform: { a: s, b: 0, tx: g.x0, tz: g.z1 } };
           confirmar(antes); guardarLuego();
           return cargarFotoURL();
-        }).then(function () { renderPanel(); toast("Foto cargada. Calíbrala con dos puntos de la rejilla para que quede a escala."); })
+        }).then(function () { if (origen !== sesion) return; renderPanel(); toast("Foto cargada. Calíbrala con dos puntos de la rejilla para que quede a escala."); })
           .catch(function (e) { toast("No se pudo guardar la foto: " + (e && e.message || e)); });
       }, "image/jpeg", 0.85);
     };
@@ -515,6 +551,7 @@
 
   // Vistas: inicio, ficha, informe y detalle (el dibujo con sus secciones). El «#» guarda dónde está, y «atrás» vuelve.
   function vista(cual, ancla, sinPaso) {
+    if (!E.p) return;
     var igual = document.body.dataset.vista === cual;
     document.body.dataset.vista = cual; E.ancla = ancla || cual;
     if (cual === "detalle") { if (E.sinEncuadre) encuadrar(); else { aplicarVista(); redibujar(); } }
@@ -527,6 +564,7 @@
     document.dispatchEvent(new CustomEvent("vista", { detail: cual }));
   }
   function abrirPanel(id) {
+    if (!E.p) return;
     E.panel = id; $("panel").hidden = false; $("panel").classList.toggle("hoja", id === "elemento");
     document.querySelectorAll(".pestanas button").forEach(function (b) { b.classList.toggle("activa", b.getAttribute("data-panel") === id); });
     renderPanel(); $("panel").scrollTop = 0; mostrarPestana(); trasPanel();
@@ -587,17 +625,21 @@
         if (t === "bool") v = el.checked;
         else if (t === "num" || t === "anios") {
           v = el.value.trim() === "" ? "" : L.leerCampo(el.value, t === "anios");
-          if (v !== "" && !isFinite(v)) {
-            if (!final) return;
-            toast("No guardé «" + el.value.trim() + "». " + (t === "anios" ? "Escribe solo el número y sin separador de miles: 1200." : "Escribe solo el número, por ejemplo 12,5."), 6000);
-            v = previo; el.value = v == null ? "" : v;
+          var motivo = v !== "" && !isFinite(v) ? (t === "anios" ? "Escribe la edad sin separador de miles." : "Escribe solo el número.") : L.errorCampo(c, v, o);
+          if (o === E.p.rejilla && (v === "" || !L.rejillaValida(Object.assign({}, o, { [c]: v })))) motivo = "Revisa la rejilla, el paso y el máximo de 10 000 divisiones por eje.";
+          if (motivo) {
+            // No dejar el prefijo de una entrada incompleta en el autoguardado.
+            if (final) {
+              toast("No guardé «" + el.value.trim() + "». " + motivo, 6000);
+              el.value = previo == null ? "" : previo;
+            }
+            v = previo;
           }
         }
         else if (t === "int") v = el.value === "" ? null : parseInt(el.value, 10);
         else v = el.value;
-        if (el.getAttribute("data-o") === "rej" && (v === "" || !isFinite(v))) return;
-        o[c] = v;
-        if (E.p.rejilla.x1 <= E.p.rejilla.x0 || E.p.rejilla.z1 <= E.p.rejilla.z0 || !(E.p.rejilla.dx > 0) || !(E.p.rejilla.dz > 0)) { if (final) toast("Revisa la rejilla: los límites o el paso no son válidos."); return; }
+        if (c === "metodo" && o.tipo === "muestra") cambiarMetodo(o, v);
+        else o[c] = v;
         redibujarLuego(); guardarLuego(); cabecera();
         if (final) {
           previo = v;
@@ -677,15 +719,15 @@
       "gps": gps,
       "foto-elegir": function () { $("f-archivo").click(); },
       "foto-calibrar": empezarCalibracion,
-      "foto-quitar": function () { if (!confirm("¿Quitar la foto de este log?")) return; var cl = E.p.foto.clave; E.p.foto = null; A.borrarFoto(cl); confirmar(antes); cargarFotoURL(); tras({ panel: true }); },
+      "foto-quitar": function () { if (!confirm("¿Quitar la foto de este log?")) return; E.p.foto = null; confirmar(antes); cargarFotoURL(); tras({ panel: true }); },
       "rejilla-a-dibujo": function () { ajustarRejillaAlDibujo(); confirmar(antes); tras({ panel: true }); encuadrar(); },
       "exp-svg": function () { exportar("svg"); }, "exp-png": function () { exportar("png"); }, "exp-pdf": function () { exportar("pdf"); },
       "exp-json": function () { exportarJSON(); }, "exp-csv-m": function () { descargar(nombreArchivo("muestras.csv"), new Blob(["\ufeff" + L.csvMuestras(E.p)], { type: "text/csv" })); },
       "exp-csv-e": function () { descargar(nombreArchivo("eventos.csv"), new Blob(["\ufeff" + L.csvEventos(E.p)], { type: "text/csv" })); },
       "exp-compartir": function () { compartirPNG(); },
-      "proy-nuevo": function () { guardar().then(function () { abrirProyecto(L.proyectoNuevo()); cerrarPanel(); vista("inicio"); toast("Trinchera nueva."); }); },
-      "proy-ejemplo": function () { guardar().then(function () { abrirProyecto(L.ejemplo()); cerrarPanel(); vista("inicio"); toast("Ejemplo con datos inventados."); }); },
-      "proy-abrir": function () { guardar().then(function () { return A.leerProyecto(id); }).then(function (p) { if (p) { abrirProyecto(L.normalizar(p)); cerrarPanel(); vista("inicio"); } }); },
+      "proy-nuevo": function () { guardar().then(function (ok) { if (!ok) return; abrirProyecto(L.proyectoNuevo()); cerrarPanel(); vista("inicio"); toast("Trinchera nueva."); }); },
+      "proy-ejemplo": function () { guardar().then(function (ok) { if (!ok) return; abrirProyecto(L.ejemplo()); cerrarPanel(); vista("inicio"); toast("Ejemplo con datos inventados."); }); },
+      "proy-abrir": function () { guardar().then(function (ok) { return ok && A.leerProyecto(id); }).then(function (p) { if (p) { abrirProyecto(p, true); cerrarPanel(); vista("inicio"); } }); },
       "proy-duplicar": function () { A.leerProyecto(id).then(function (p) { var q = L.normalizar(p); q.id = L.nuevoId("p"); q.nombre += " (copia)"; q.respaldo = null; if (q.foto) q.foto = null; return A.guardarProyecto(q); }).then(renderPanel); },
       "proy-borrar": function () {
         if (!confirm("¿Borrar este proyecto de este equipo? No se puede deshacer.")) return;
@@ -747,13 +789,13 @@
     var r = L.edadEvento(E.p, e), s = L.resumenEvidencias(e.evidencias), h = [];
     var d = L.desplazamientoPorEvento(E.p).eventos.filter(function (x) { return x.evento === e.id; })[0] || {};
     h.push("<div class='cifras'>" +
-      "<div class='cifra'><span>Edad (años AP)</span><b>" + (r.min != null && r.max != null && !r.inconsistente ? Math.max(0, Math.round(r.min)) + "–" + Math.round(r.max) : r.min != null ? "< " + Math.round(r.min) + "?" : r.max != null ? "> ? " : "—") + "</b></div>" +
+      "<div class='cifra'><span>Edad (años AP)</span><b>" + (r.inconsistente ? "No cuadra" : r.min != null && r.max != null ? ap(r.min) + "–" + ap(r.max) : r.min != null ? "más de " + ap(r.min) : r.max != null ? "menos de " + ap(r.max) : "—") + "</b></div>" +
       "<div class='cifra'><span>Obs · Rs</span><b>" + s.obs + " · " + s.rs + "</b></div>" +
       "<div class='cifra'><span>Rm · Ra</span><b>" + (s.rm == null ? "—" : s.rm) + " · " + (s.ra == null ? "—" : n2(s.ra, 1)) + "</b></div>" +
       "<div class='cifra'><span>Sep. vertical</span><b>" + (d.vertical != null ? n2(d.vertical) + " ± " + n2(d.sigma) + " m" : "—") + "</b></div>" +
       (d.neto != null ? "<div class='cifra'><span>Desliz. neto</span><b>" + n2(d.neto) + " m</b></div>" : "") + "</div>");
     if (r.fuente === "muestras") {
-      var lista = function (arr) { return arr.map(function (o) { return esc(o.muestra.codigo) + " (" + Math.max(0, Math.round(o.edad.min)) + "–" + Math.round(o.edad.max) + ")"; }).join(", ") || "ninguna"; };
+      var lista = function (arr) { return arr.map(function (o) { return esc(o.muestra.codigo) + " (" + ap(o.edad.min) + "–" + ap(o.edad.max) + ")"; }).join(", ") || "ninguna"; };
       h.push("<p class='nota'>Más antiguas que el evento (abajo): " + lista(r.abajo) + ". Más jóvenes (arriba): " + lista(r.arriba) + ".</p>");
     } else if (r.fuente === "manual") h.push("<p class='nota'>Edad escrita a mano: " + esc(r.texto) + ".</p>");
     r.avisos.forEach(function (a) { h.push("<p class='aviso'>" + esc(a) + "</p>"); });
@@ -764,6 +806,7 @@
   function resumenCalculadora() {
     var e = L.edadesParaCalculadora(E.p), h = [];
     if (e.lineas.length >= 2) h.push("<p class='nota'>Edades que se envían, del evento más reciente al más antiguo:</p><pre class='codigo-bloque'>" + esc(e.lineas.join("\n")) + "</pre>");
+    else if (e.ilegibles) h.push("<p class='aviso'>Corrige o borra la edad manual de " + e.ilegibles.join(", ") + " antes de enviar las edades. Si la borras, se usarán las muestras disponibles.</p>");
     else h.push("<p class='nota'>La recurrencia necesita al menos dos eventos con edad acotada por arriba y por abajo (o escrita a mano).</p>");
     if (e.faltan.length) h.push("<p class='aviso'>Sin edad completa: " + e.faltan.join(", ") + ". No se envían.</p>");
     h.push("<div class='acciones'><button class='boton chico primario' type='button' data-accion='calc-edades'" + (e.lineas.length >= 2 ? "" : " disabled") + ">Abrir en la calculadora</button>" +
@@ -823,15 +866,15 @@
     ss.forEach(function (s) {
       var o = "l:" + s.id, v = L.separacion(s).vertical;
       h.push("<div class='tarjeta'><div class='rejilla-campos'>" + campo("Marcador en la unidad", sel(o, "unidad", opcionesUnidades(s.unidad, "Elegir…"), " data-rehacer")) +
-        (s.sinUbicar ? campo("Separación vertical (m)", "<input data-sep='" + s.id + "' inputmode='decimal' value='" + (v ? L.redondear(v, 3) : "") + "'>") : campo("Separación vertical (m)", "<input value='" + n2(v) + "' readonly title='Medida en el dibujo'>")) +
+        (s.sinUbicar ? campo("Separación vertical (m)", "<input data-sep='" + s.id + "' inputmode='decimal' value='" + (s.pendiente ? "" : L.metros(v)) + "'>") : campo("Separación vertical (m)", "<input value='" + n2(v) + "' readonly title='Medida en el dibujo'>")) +
         campo("Error ± 1σ (m)", inp(o, "sigma", s.sigma, "num")) + "</div><div class='acciones'>" + (s.sinUbicar ? "" : "<button class='boton chico' type='button' data-accion='ir-elemento' data-id='" + s.id + "'>Ver en el dibujo</button>") +
         "<button class='boton chico peligro' type='button' data-accion='elemento-quitar' data-id='" + s.id + "'>Borrar</button></div></div>");
     });
     h.push("<h3>Por evento</h3><div id='tabla-desp'>" + tablaDesplazamiento() + "</div>");
     h.push("<h3>Tipo de falla y buzamiento</h3><div class='rejilla-campos'>" +
-      campo("Tipo de falla", sel("p", "tipoFalla", opciones([{ id: "N", nombre: "Normal" }, { id: "R", nombre: "Inversa" }, { id: "SS", nombre: "Rumbo" }, { id: "ALL", nombre: "Todas" }], E.p.tipoFalla))) +
+      campo("Tipo de falla", sel("p", "tipoFalla", opciones([{ id: "N", nombre: "Normal" }, { id: "R", nombre: "Inversa" }, { id: "SS", nombre: "Rumbo" }, { id: "ALL", nombre: "Todas" }], E.p.tipoFalla), " data-rehacer")) +
       campo("Buzamiento (°)", inp("p", "buzamiento", E.p.buzamiento, "num")) + "</div>" +
-      "<label class='marca'><input type='checkbox' id='d-neto'" + (E.neto ? " checked" : "") + ">Enviar deslizamiento neto (separación / sen buzamiento)</label>" +
+      "<label class='marca'><input type='checkbox' id='d-neto'" + (E.p.tipoFalla === "SS" ? " disabled" : E.neto ? " checked" : "") + ">Enviar deslizamiento neto (separación / sen buzamiento)</label>" +
       "<p class='nota'>El deslizamiento neto supone deslizamiento puro de buzamiento y una pared perpendicular al rumbo. Para fallas de rumbo la separación vertical no mide el desplazamiento.</p>");
     return h.join("");
   }
@@ -841,12 +884,13 @@
     if (t.dataset.sep) {
       var v = L.leerCampo(t.value), s = elementoPorId(t.dataset.sep);
       if (!(v >= 0)) { toast("Escribe solo el número en metros, por ejemplo 0,8."); t.value = L.redondear(L.separacion(s).vertical, 3) || ""; return; }
-      var antes = instantanea(); s.puntos = [[E.p.rejilla.x0, E.p.rejilla.z0 + v], [E.p.rejilla.x0, E.p.rejilla.z0]]; confirmar(antes); tras({ panel: true });
+      var antes = instantanea(); delete s.pendiente; s.puntos = [[E.p.rejilla.x0, E.p.rejilla.z0 + v], [E.p.rejilla.x0, E.p.rejilla.z0]]; confirmar(antes); tras({ panel: true });
     }
   });
   // Separación medida a mano: guarda el valor sin inventarle un lugar en la pared.
   function nuevaSeparacion(unidad, v, sigma) {
     var g = E.p.rejilla, s = { id: L.nuevoId("l"), tipo: "separacion", puntos: [[g.x0, g.z0 + (v || 0)], [g.x0, g.z0]], sinUbicar: true, unidad: unidad || "", sigma: sigma || 0, nota: "" };
+    if (v == null) s.pendiente = true;
     E.p.elementos.push(s); return s;
   }
 
@@ -854,7 +898,7 @@
   function edadMuestraHTML(m) {
     var e = L.edadMuestra(m, E.p.anioMuestreo);
     if (e.error) return "<p class='aviso'>" + esc(e.error) + ".</p>";
-    return "<p class='nota'>Edad calendario usada: <b>" + Math.max(0, Math.round(e.min)) + "–" + Math.round(e.max) + " años AP</b> (" + esc(e.base) + ")." + (m.excluir ? " Excluida de los cálculos." : "") + "</p>";
+    return "<p class='nota'>Edad calendario usada: <b>" + ap(e.min) + "–" + ap(e.max) + " años AP</b> (" + esc(e.base) + ")." + (m.excluir ? " Excluida de los cálculos." : "") + "</p>";
   }
   function formMuestra(m) {
     var o = "l:" + m.id, osl = m.metodo === "OSL";
@@ -937,7 +981,9 @@
   function gps() {
     if (!navigator.geolocation) { toast("Este navegador no da la ubicación."); return; }
     toast("Buscando la ubicación…", 6000);
+    var origen = sesion;
     navigator.geolocation.getCurrentPosition(function (pos) {
+      if (sesion !== origen) return;
       var antes = instantanea();
       E.p.lat = pos.coords.latitude.toFixed(6); E.p.lon = pos.coords.longitude.toFixed(6);
       confirmar(antes); tras({ panel: true }); toast("Ubicación guardada (± " + Math.round(pos.coords.accuracy) + " m).");
@@ -1033,7 +1079,9 @@
     }).catch(function (e) { if (e && e.name !== "AbortError") toast("No se pudo compartir: " + e.message); });
   }
   function exportarJSON() {
+    var origen = sesion, foto = E.p.foto;
     fotoDataURL().then(function (href) {
+      if (sesion !== origen || E.p.foto !== foto) { toast("El log cambió. Vuelve a guardar la copia."); return; }
       var completa = !E.p.foto || !!href;
       if (completa) L.marcarRespaldo(E.p);
       var o = L.normalizar(E.p);
@@ -1047,16 +1095,23 @@
   $("f-archivo").addEventListener("change", function () { var f = this.files[0]; this.value = ""; if (f) procesarFoto(f); });
   $("f-importar").addEventListener("change", function () {
     var f = this.files[0]; this.value = ""; if (!f) return;
-    f.text().then(function (t) {
+    guardar().then(function (ok) {
+      if (!ok) throw new Error("Quedan cambios sin guardar.");
+      return f.text();
+    }).then(function (t) {
       var crudo = JSON.parse(t), p = L.deserializar(t);
-      var existe = null;
+      var existe = null, foto = null;
       return A.leerProyecto(p.id).then(function (x) { existe = x; }).then(function () {
         if (existe && !confirm("Ya hay un proyecto con ese identificador en este equipo (" + existe.nombre + "). ¿Reemplazarlo? Cancelar lo importa como copia.")) { p.id = L.nuevoId("p"); p.nombre += " (importado)"; }
         if (crudo.fotoDatos && p.foto) {
-          p.foto.clave = "foto-" + p.id;
-          return fetch(crudo.fotoDatos).then(function (r) { return r.blob(); }).then(function (b) { return A.guardarFoto(p.foto.clave, b); });
+          p.foto.clave = L.nuevoId("foto-");
+          return fetch(crudo.fotoDatos).then(function (r) { return r.blob(); }).then(function (b) { foto = b; });
         } else if (p.foto) p.foto = null;
-      }).then(function () { L.marcarRespaldo(p); return A.guardarProyecto(p); }).then(function () { abrirProyecto(p); cerrarPanel(); toast("Proyecto importado."); });
+      }).then(function () {
+        L.marcarRespaldo(p);
+        p.revision = L.nuevoId("r");
+        return A.guardarProyecto(p, existe && existe.id === p.id ? existe.revision || existe.modificado : null, foto);
+      }).then(function () { abrirProyecto(p, true); cerrarPanel(); vista("inicio"); toast("Proyecto importado."); });
     }).catch(function (e) { toast("No se pudo importar: " + e.message, 5000); });
   });
 
@@ -1086,11 +1141,18 @@
   }
 
   // ------------------------------------------------------------ abrir proyecto e inicio
-  function abrirProyecto(p) {
-    E.p = L.normalizar(p); E.sel = null; E.trazo = []; E.deshacer = []; E.rehacer = []; E.calib = null;
+  function abrirProyecto(p, guardado) {
+    clearTimeout(tGuardar); antesCampo = null; E.neto = false; E.ubicar = null;
+    sesion = { revision: guardado ? p.revision || p.modificado : null, guardado: null, cola: Promise.resolve(), fotos: new Map() };
+    var avisos = []; E.p = L.normalizar(p, avisos); if (avisos.length) toast(avisos.join(" "), 9000); E.sel = null; E.trazo = []; E.deshacer = []; E.rehacer = []; E.calib = null;
     E.op.unidad = E.p.unidades.length ? E.p.unidades[0].id : ""; E.op.evento = "";
     botonesDeshacer(); cabecera(); contexto();
-    cargarFotoURL(); encuadrar(); guardarLuego();
+    cargarFotoURL(); encuadrar();
+    if (guardado) {
+      sesion.guardado = instantanea();
+      try { localStorage.setItem("lt-ultimo", E.p.id); } catch (e) { /* nada */ }
+      $("t-estado").textContent = L.respaldoPendiente(E.p) || "Abierto en este equipo";
+    } else guardarLuego();
   }
   document.addEventListener("keydown", function (ev) {
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -1099,7 +1161,13 @@
     if (ev.key === "Escape") { E.trazo = []; E.calib = null; contexto(); dibujarTemporal(); }
     if ((ev.key === "Delete" || ev.key === "Backspace") && E.sel && E.herramienta === "mover") { var antes = instantanea(); E.p.elementos = E.p.elementos.filter(function (e) { return e.id !== E.sel; }); E.sel = null; confirmar(antes); cerrarPanel(); tras(); }
   });
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") guardar(); });
+  function guardarAlSalir() {
+    var campo = document.activeElement;
+    if (campo && campo.matches("[data-sep-capa], [data-sig-capa], [data-sep]")) campo.blur();
+    guardar();
+  }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") guardarAlSalir(); });
+  window.addEventListener("pagehide", guardarAlSalir);
 
   // Las fichas y el informe se cargan después de este archivo: se espera a que estén antes de mostrar nada.
   var lista = new Promise(function (ok) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ok); else ok(); });
@@ -1108,16 +1176,24 @@
     var ultimo = null; try { ultimo = localStorage.getItem("lt-ultimo"); } catch (e) { /* nada */ }
     return ultimo ? A.leerProyecto(ultimo) : null;
   }).then(function (p) {
-    if (p) abrirProyecto(p);
+    if (p) abrirProyecto(p, true);
     else abrirProyecto(L.proyectoNuevo());
+    document.body.inert = false;
     ruta();
     if (p && L.respaldoPendiente(E.p)) toast(L.respaldoPendiente(E.p) + ". Usa «Guardar copia»: si se borran los datos del navegador, el log se pierde.", 7000);
     if (!A.esPersistente()) toast("Este navegador no deja guardar (modo privado): exporta el .json antes de cerrar.", 6000);
+  }).catch(function (err) {
+    // Un log dañado no debe dejar la página sin responder. No se borra: sigue en la lista de proyectos.
+    abrirProyecto(L.proyectoNuevo());
+    document.body.inert = false;
+    ruta();
+    toast("No se pudo abrir el último log: " + (err && err.message || err) + " Sigue guardado. Se abrió una trinchera nueva.", 10000);
   });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register("sw.js").catch(function () { /* sin conexión no pasa nada */ });
   // El «#» de la dirección: #inicio, #ficha-capas, #informe, #log o una sección (#unidades, #exportar…).
   function ruta() {
+    if (!E.p) return;
     var h = location.hash.slice(1), F = window.Fichas;
     if (/^ficha-/.test(h) && F.existe(h.slice(6))) F.abrir(h.slice(6), true);
     else if (h === "informe") window.Informe.abrir(true);
@@ -1133,7 +1209,7 @@
     p: function () { return E.p; }, vista: vista, accion: accion, toast: toast, copiar: copiar, esc: esc, n2: n2, opciones: opciones, enlazar: enlazar, gps: gps,
     abrirPanel: function (id) { vista("detalle", id || "log"); if (id) abrirPanel(id); else cerrarPanel(); },
     cambiar: function (fn) { var antes = instantanea(), r = fn(E.p); confirmar(antes); tras({ panel: true }); return r; },
-    guardar: guardarLuego, instantanea: instantanea, confirmar: confirmar, refrescar: function () { redibujarLuego(); cabecera(); },
+    cambiarMetodo: cambiarMetodo, guardar: guardarLuego, instantanea: instantanea, confirmar: confirmar, refrescar: function () { redibujarLuego(); cabecera(); },
     nuevaUnidad: nuevaUnidad, nuevoEvento: nuevoEvento, nuevaMuestra: nuevaMuestra, nuevaSeparacion: nuevaSeparacion, mover: mover, unidad: unidadPorId, evento: eventoPorId, elemento: elementoPorId,
     foto: function () { return E.fotoURL; }, nombreArchivo: nombreArchivo
   };

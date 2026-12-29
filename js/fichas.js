@@ -70,7 +70,7 @@
         if (!m) return { tit: "La edad de la capa", vacio: "Sin muestras", nota: "AP significa años antes de 1950." };
         var e = L.edadMuestra(m, p.anioMuestreo), u = T.unidad(m.unidad);
         if (e.error) return { tit: esc(m.codigo), vacio: "Falta la edad", nota: m.metodo === "14C" ? "Escribe el rango calibrado a 2σ que te dio el laboratorio, OxCal o CALIB. La edad sin calibrar no sirve para acotar." : m.metodo === "OSL" ? "Escribe la edad y su error. Se pasa a años AP con " + p.anioMuestreo + " como año de muestreo." : "Escribe el rango, por ejemplo el de una ceniza conocida." };
-        return { tit: esc(m.codigo) + (u ? ", en " + esc(u.codigo) + ", tiene" : " tiene"), valor: miles(Math.max(0, e.min)) + " a " + miles(e.max), u: "años AP", nota: (m.metodo === "OSL" ? "Rango de 2σ, contado desde 1950 y no desde el muestreo." : "Años antes de 1950.") + (m.excluir ? " Está excluida de los cálculos." : ""), aviso: u ? "" : p.unidades.length ? "Elige de qué capa salió." : "" };
+        return { tit: esc(m.codigo) + (u ? ", en " + esc(u.codigo) + ", tiene" : " tiene"), valor: miles(e.min) + " a " + miles(e.max), u: "años AP", nota: (m.metodo === "OSL" ? "Rango de 2σ, contado desde 1950 y no desde el muestreo." : "Años antes de 1950.") + (m.excluir ? " Está excluida de los cálculos." : ""), aviso: u ? "" : p.unidades.length ? "Elige de qué capa salió." : "" };
       }
     },
     sismos: {
@@ -111,7 +111,7 @@
         return h + "<p class='f-et'>Mide en vertical el mismo nivel a los dos lados de la falla. Basta una capa por sismo.</p><ul class='f-medidas'>" + c.map(function (z) {
           var s = separaciones(z.u.id), v = s.length ? s.reduce(function (a, x) { return a + L.separacion(x).vertical; }, 0) / s.length : "", uno = s.length === 1 && s[0].sinUbicar, libre = !s.length || uno;
           return "<li>" + punto(z.u) + "<b>" + esc(z.u.codigo) + "<small>" + (z.n === 1 ? "La movió " + codigosDe(p, z.n, cod) : "La movieron " + codigosDe(p, z.n, cod)) + "</small></b>" +
-            (libre ? "<span class='f-num'><input data-sep-capa='" + z.u.id + "' inputmode='decimal' autocomplete='off' value='" + (v === "" ? "" : L.redondear(v, 3)) + "' aria-label='Separación vertical de " + esc(z.u.codigo) + " en metros'><span class='f-u'>m</span></span><span class='f-num menor'><span class='f-u'>±</span><input data-sig-capa='" + z.u.id + "' inputmode='decimal' autocomplete='off' value='" + (uno && s[0].sigma ? s[0].sigma : "") + "' aria-label='Error de " + esc(z.u.codigo) + " en metros'></span>" :
+            (libre ? "<span class='f-num'><input data-sep-capa='" + z.u.id + "' inputmode='decimal' autocomplete='off' value='" + (v === "" ? "" : L.metros(v)) + "' aria-label='Separación vertical de " + esc(z.u.codigo) + " en metros'><span class='f-u'>m</span></span><span class='f-num menor'><span class='f-u'>±</span><input data-sig-capa='" + z.u.id + "' inputmode='decimal' autocomplete='off' value='" + (uno && s[0].sigma ? s[0].sigma : "") + "' aria-label='Error de " + esc(z.u.codigo) + " en metros'></span>" :
               "<span class='f-hecho'>" + m2(v) + " m<small>" + (s.length > 1 ? "media de " + s.length : "del dibujo") + "</small></span>") + "</li>";
         }).join("") + "</ul><div class='f-chips' role='group' aria-label='Tipo de falla'>" + [["N", "Normal"], ["R", "Inversa"], ["SS", "De rumbo"]].map(function (z) { return chip("data-tipo", z[0], z[1], p.tipoFalla === z[0]); }).join("") + "</div>" +
           (p.tipoFalla === "SS" ? "" : "<div class='f-dos una'>" + entrada("p", "buzamiento", "num", p.buzamiento, "Buzamiento de la falla", "°") + "</div>");
@@ -126,7 +126,7 @@
     }
   };
   var ORDEN = ["dibujo", "capas", "muestras", "sismos", "desplazamiento"];
-  function separaciones(u) { return T.p().elementos.filter(function (e) { return e.tipo === "separacion" && e.unidad === u; }); }
+  function separaciones(u) { return T.p().elementos.filter(function (e) { return e.tipo === "separacion" && !e.pendiente && e.unidad === u; }); }
   function codigosDe(p, n, cod) { return I.unir(L.eventosOrdenados(p).slice(0, n).map(function (e) { return cod[e.id]; })); }
 
   // Muestra o sismo abierto en la ficha; si se borró, el último de la lista.
@@ -188,7 +188,7 @@
     else if (d.nuevo === "evento") T.cambiar(function () { elegida.evento = T.nuevoEvento().id; });
     else if (d.borra === "muestra") T.accion("elemento-quitar", elegida.muestra);
     else if (d.borra === "evento") T.accion("evento-borrar", elegida.evento);
-    else if (d.metodo) T.cambiar(function () { T.elemento(elegida.muestra).metodo = d.metodo; });
+    else if (d.metodo) T.cambiar(function () { T.cambiarMetodo(T.elemento(elegida.muestra), d.metodo); });
     else if (d.tipo) T.cambiar(function () { p.tipoFalla = d.tipo; });
   });
   v.addEventListener("change", function (ev) {

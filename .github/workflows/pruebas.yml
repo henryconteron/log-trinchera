@@ -22,6 +22,7 @@ jobs:
         run: |
           node tests/nucleo.cjs
           node tests/pruebas.js
+          node tests/regresiones.cjs
           node tests/cache.js
       - uses: actions/checkout@v7
         with:

@@ -2,6 +2,21 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
+## 2026-12-29
+
+- **OxCal: si dos eventos deforman la misma capa, el más antiguo sale primero.** Antes salían al revés. Vuelve a exportar esos modelos.
+- **Las edades y errores con decimales ya no se redondean al año** en los cálculos que se envían, el CSV y OxCal. Con números enteros no cambia nada.
+- **El CSV deja vacías las edades de un evento cuyas muestras se contradicen** y lo marca como inconsistente. Antes daba un rango imposible.
+- **En una falla de rumbo no se envía la separación vertical a la calculadora, tampoco desde un enlace.**
+- Las edades posteriores a 1950 se muestran con su signo. Antes aparecían como 0.
+- Con una sola edad límite, la tarjeta del evento decía lo contrario: ahora dice «más de» o «menos de».
+- Al cambiar el método de una muestra se vacían las cifras del anterior. Deshacer las recupera.
+- Dos pestañas con el mismo log ya no se pisan: la segunda avisa y conserva lo suyo para exportarlo.
+- Si el equipo se queda sin espacio, avisa y no deja cambiar de log con cambios sin guardar.
+- Una edad manual que no se entiende detiene el envío a la calculadora.
+- Un archivo mal formado se rechaza con el motivo. Un log dañado ya no impide abrir la página.
+- Se incorpora `geo-nucleo` 0.3.0. La caché de trinchera pasa a v9. Deja que termine la actualización antes de trabajar sin conexión. Las edades negativas siguen siendo números y las notas para hojas de cálculo llevan una sola protección.
+
 ## 2026-12-25
 
 - **En una falla de rumbo ya no se calcula el deslizamiento neto ni se ofrece la magnitud con la separación vertical, porque esa separación no mide su desplazamiento.** En fallas normales e inversas no cambia ningún cálculo.

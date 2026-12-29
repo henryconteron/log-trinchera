@@ -76,6 +76,8 @@
      una parte. En las edades «1.200» puede ser mil doscientos o 1,2 años: tampoco se adivina. */
   function leerCampo(texto, esEdad) {
     var t = String(texto == null ? "" : texto).trim().replace(esEdad ? /\s*(?:(?:cal\.?\s*)?(?:BP|AP)\.?|años?)$/i : /\s*[°º]$/, "");
+    // Unificar los dos signos que admite N.numero antes de detectar miles.
+    t = t.replace(/^[−–]/, "-");
     return esEdad && N.pareceMiles(t) ? NaN : N.numero(t);
   }
   function txt(v, defecto) { return typeof v === "string" ? v : (v == null ? (defecto || "") : String(v)); }
@@ -107,7 +109,7 @@
   function marcarRespaldo(p) { p.respaldo = { fecha: new Date().toISOString(), huella: huella(p) }; }
   // "" si no hace falta; si no, el texto que explica qué falta por respaldar.
   function respaldoPendiente(p) {
-    if (!(p.unidades || []).length && !(p.elementos || []).length && !(p.eventos || []).length) return "";
+    if (!p.foto && !p.notas && !p.sitio && !p.falla && !p.lat && !p.lon && !(p.unidades || []).length && !(p.elementos || []).length && !(p.eventos || []).length) return "";
     if (!p.respaldo || !p.respaldo.huella) return "Sin respaldo";
     return p.respaldo.huella === huella(p) ? "" : "Cambios sin respaldar desde el " + new Date(p.respaldo.fecha).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
   }
@@ -119,7 +121,7 @@
   }
 
   // Completa campos que falten y descarta lo que no se pueda leer. No lanza errores.
-  function normalizar(o) {
+  function normalizar(o, avisos) {
     o = o && typeof o === "object" ? o : {};
     var r = {
       formato: FORMATO, v: VERSION, id: txt(o.id) || nuevoId("p"),
@@ -131,6 +133,7 @@
       creado: txt(o.creado), modificado: txt(o.modificado),
       respaldo: o.respaldo && typeof o.respaldo === "object" ? { fecha: txt(o.respaldo.fecha), huella: txt(o.respaldo.huella) } : null
     };
+    if (o.ejemplo === true || /^Ejemplo \(datos inventados\)/.test(r.nombre)) r.ejemplo = true;
     var g = o.rejilla || {};
     r.rejilla = { x0: num(g.x0, 0), x1: num(g.x1, 10), z0: num(g.z0, 0), z1: num(g.z1, 3), dx: num(g.dx, 1), dz: num(g.dz, 0.5) };
     if (!(r.rejilla.x1 > r.rejilla.x0)) r.rejilla.x1 = r.rejilla.x0 + 10;
@@ -176,14 +179,16 @@
       if (e.tipo === "horizonte") b.evento = idsE.indexOf(e.evento) >= 0 ? e.evento : "";
       if (e.tipo === "unidad") b.unidad = idsU.indexOf(e.unidad) >= 0 ? e.unidad : "";
       if (e.tipo === "texto") b.texto = txt(e.texto);
-      if (e.tipo === "separacion") { b.unidad = idsU.indexOf(e.unidad) >= 0 ? e.unidad : ""; b.sigma = num(e.sigma, 0); }
+      if (e.tipo === "separacion") { b.unidad = idsU.indexOf(e.unidad) >= 0 ? e.unidad : ""; b.sigma = num(e.sigma, 0); if (e.pendiente && e.sinUbicar) b.pendiente = true; }
       if (e.tipo === "muestra") {
         b.codigo = txt(e.codigo, "M"); b.metodo = buscar(METODOS, e.metodo) ? e.metodo : "14C";
         b.material = txt(e.material); b.laboratorio = txt(e.laboratorio);
-        b.edad = e.edad === "" || e.edad == null ? "" : num(e.edad, "");
-        b.sigma = e.sigma === "" || e.sigma == null ? "" : num(e.sigma, "");
-        b.calMin = e.calMin === "" || e.calMin == null ? "" : num(e.calMin, "");
-        b.calMax = e.calMax === "" || e.calMax == null ? "" : num(e.calMax, "");
+        ["edad", "sigma", "calMin", "calMax"].forEach(function (c) {
+          var valor = e[c];
+          if (typeof valor === "string" && valor !== "") valor = leerCampo(valor, true);
+          b[c] = Number.isFinite(valor) ? valor : "";
+          if (avisos && b[c] === "" && e[c] !== "" && e[c] != null) avisos.push(b.codigo + " tiene un valor no válido en " + c + ".");
+        });
         b.unidad = idsU.indexOf(e.unidad) >= 0 ? e.unidad : "";
         b.excluir = !!e.excluir;
       }
@@ -206,10 +211,91 @@
 
   function ubicados(p) { return p.elementos.filter(function (e) { return !e.sinUbicar; }); }
   function serializar(p) { return JSON.stringify(normalizar(p), null, 1); }
+  // Un fichero no se debe «reparar» en silencio. Se admiten campos opcionales
+  // ausentes de versiones anteriores y números decimales con coma.
+  function rejillaValida(g) {
+    return ["x", "z"].every(function (eje) {
+      var a = g[eje + "0"], b = g[eje + "1"], paso = g["d" + eje];
+      return b > a && paso > 0 && a + paso > a && b - paso < b && (b - a) / paso <= 10000;
+    });
+  }
+  function errorCampo(c, v, muestra) {
+    if (c === "anioMuestreo" && (!Number.isInteger(v) || v < 1 || v > 9999)) return "Escribe el año de muestreo con números enteros.";
+    if (v === "") return "";
+    if (c === "buzamiento" && !(v > 0 && v <= 90)) return "El buzamiento debe ser mayor de 0° y como máximo 90°.";
+    if (c === "lat" && Math.abs(v) > 90 || c === "lon" && Math.abs(v) > 180) return "Coordenada fuera de rango.";
+    if (c === "azimut" && (v < 0 || v > 360)) return "El azimut debe estar entre 0° y 360°.";
+    if (c === "sigma" && v < 0) return "La incertidumbre no puede ser negativa.";
+    if (c === "edad" && muestra.metodo === "OSL" && v <= 0) return "La edad OSL debe ser positiva.";
+    return "";
+  }
+  function validarArchivo(o) {
+    function fallo(c) { throw new Error("Revisa " + c + " en el archivo."); }
+    function lista(obj, c) {
+      var a = obj[c] === undefined ? [] : obj[c];
+      if (!Array.isArray(a)) fallo(c);
+      var ids = new Set();
+      a.forEach(function (x) {
+        if (!x || typeof x !== "object" || Array.isArray(x)) fallo(c);
+        if (x.id == null || x.id === "") return;
+        if (typeof x.id !== "string" || !/^[\w.-]+$/.test(x.id) || x.id in Object.prototype || ids.has(x.id)) fallo("el identificador de " + c);
+        ids.add(x.id);
+      });
+      return a;
+    }
+    function numero(x, c, edad, obligatorio) {
+      var v = x[c];
+      if (!obligatorio && (v == null || v === "")) return;
+      var n = typeof v === "string" ? leerCampo(v, edad) : v;
+      if (!Number.isFinite(n)) fallo(c + " (número no válido o ambiguo)");
+      var error = errorCampo(c, n, x);
+      if (error) throw new Error(error);
+      x[c] = n;
+    }
+    lista({ proyecto: [o] }, "proyecto");
+    ["anioMuestreo", "buzamiento", "lat", "lon", "azimut"].forEach(function (c) { numero(o, c); });
+    if (o.tipoFalla && ["N", "R", "SS", "ALL"].indexOf(o.tipoFalla) < 0) fallo("el tipo de falla");
+    if (o.rejilla) {
+      var g = Object.assign({ x0: 0, x1: 10, z0: 0, z1: 3, dx: 1, dz: 0.5 }, o.rejilla);
+      ["x0", "x1", "z0", "z1", "dx", "dz"].forEach(function (c) { numero(g, c, false, true); });
+      if (!rejillaValida(g)) fallo("la rejilla (límites, paso o más de 10 000 divisiones por eje)");
+      o.rejilla = g;
+    }
+    var unidades = lista(o, "unidades"), eventos = lista(o, "eventos");
+    function referencia(id, elementos) { if (id && !buscar(elementos, id)) fallo("la referencia a " + id); }
+    eventos.forEach(function (e) {
+      referencia(e.unidadInferior, unidades);
+      lista(e, "evidencias").forEach(function (v) {
+        numero(v, "calidad");
+        if (v.calidad != null && v.calidad !== "" && (!Number.isInteger(v.calidad) || v.calidad < 0 || v.calidad > 5)) fallo("la calidad de la evidencia");
+      });
+    });
+    lista(o, "elementos").forEach(function (e) {
+      if (TIPOS_ELEMENTO.indexOf(e.tipo) < 0) fallo("el tipo de elemento");
+      var min = { contacto: 2, falla: 2, horizonte: 2, unidad: 3, muestra: 1, texto: 1, separacion: 2 }[e.tipo];
+      if (!Array.isArray(e.puntos) || e.puntos.length < min) fallo("los puntos de " + e.tipo);
+      e.puntos.forEach(function (q) {
+        if (!Array.isArray(q)) fallo("un punto");
+        for (var i = 0; i < 2; i++) {
+          if (typeof q[i] === "string") q[i] = N.numero(q[i]);
+          if (!Number.isFinite(q[i])) fallo("las coordenadas de un punto");
+        }
+      });
+      referencia(e.unidad, unidades); referencia(e.evento, eventos);
+      if (e.tipo === "muestra") {
+        if (e.metodo && !buscar(METODOS, e.metodo)) fallo("el método de datación");
+        ["edad", "sigma", "calMin", "calMax"].forEach(function (c) { numero(e, c, true); });
+        if (e.excluir != null && typeof e.excluir !== "boolean") fallo("la exclusión de la muestra");
+      }
+      if (e.tipo === "separacion") numero(e, "sigma");
+    });
+    if (o.fotoDatos && (typeof o.fotoDatos !== "string" || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(o.fotoDatos))) fallo("la foto incrustada");
+  }
   function deserializar(texto) {
     var o = JSON.parse(texto);
     if (!o || o.formato !== FORMATO) throw new Error("El archivo no es un log de trinchera.");
     if (o.v > VERSION) throw new Error("El archivo es de una versión más nueva de la herramienta.");
+    validarArchivo(o);
     return normalizar(o);
   }
 
@@ -372,7 +458,7 @@
   function edadMuestra(m, anioMuestreo) {
     var anio = num(anioMuestreo, new Date().getFullYear());
     if (m.metodo === "OSL") {
-      if (!(m.edad > 0) || !(m.sigma >= 0)) return { error: "Faltan la edad o su σ" };
+      if (!(m.edad > 0) || !Number.isFinite(m.sigma) || m.sigma < 0) return { error: "Faltan la edad o su σ" };
       var c = m.edad - (anio - 1950);
       return { min: c - 2 * m.sigma, max: c + 2 * m.sigma, centro: c, sigma: m.sigma, base: "OSL: edad − (" + anio + " − 1950), ± 2σ" };
     }
@@ -438,15 +524,17 @@
     var joven = arriba.length ? Math.max.apply(null, arriba.map(function (o) { return o.edad.min; })) : null;
     var r = { fuente: "muestras", abajo: abajo, arriba: arriba, avisos: avisos, min: joven, max: viejo, texto: "" };
     if (viejo === null && joven === null) { r.avisos.push("No hay muestras datadas que lo acoten."); return r; }
-    if (viejo === null) { r.avisos.push("Solo hay edad mínima (muestras de arriba): el evento es anterior a " + Math.round(joven) + " AP."); return r; }
-    if (joven === null) { r.avisos.push("Solo hay edad máxima (muestras de abajo): el evento es posterior a " + Math.round(viejo) + " AP."); return r; }
+    if (viejo === null) { r.avisos.push("Solo hay edad mínima (muestras de arriba): el evento es anterior a " + cifra(joven) + " AP."); return r; }
+    if (joven === null) { r.avisos.push("Solo hay edad máxima (muestras de abajo): el evento es posterior a " + cifra(viejo) + " AP."); return r; }
     if (joven >= viejo) {
-      r.avisos.push("Las muestras de arriba son más antiguas que las de abajo (" + Math.round(joven) + " ≥ " + Math.round(viejo) +
+      r.avisos.push("Las muestras de arriba son más antiguas que las de abajo (" + cifra(joven) + " ≥ " + cifra(viejo) +
         " AP). Puede haber carbón retrabajado o una unidad mal asignada; excluye la muestra dudosa o escribe la edad a mano.");
       r.inconsistente = true; return r;
     }
-    if (joven < 0) r.avisos.push("El límite joven cae después de 1950 (" + Math.round(joven) + " AP).");
-    r.texto = Math.round(joven) + "-" + Math.round(viejo);
+    if (joven < 0) r.avisos.push("El límite joven cae después de 1950 (" + cifra(joven) + " AP).");
+    // El lector compartido rechaza «1.234» por ambiguo. «1.2340» expresa el mismo decimal.
+    function limite(x) { var t = cifra(x); return N.pareceMiles(t) ? t + "0" : t; }
+    r.texto = limite(joven) + "-" + limite(viejo);
     return r;
   }
 
@@ -476,6 +564,7 @@
     var grupos = {}, avisos = [];
     p.elementos.forEach(function (el) {
       if (el.tipo !== "separacion") return;
+      if (el.pendiente) { avisos.push("Falta escribir una separación en metros."); return; }
       var n = eventosQueAfectan(p, el.unidad);
       if (n === null) { avisos.push("Una separación no tiene unidad asignada."); return; }
       if (n === 0) { avisos.push("Hay una separación en una unidad que ningún evento desplaza."); return; }
@@ -521,12 +610,16 @@
   var CALCULADORA = "https://henryconteron.github.io/calculadora-paleosismica/";
   // Edades de los eventos con datación completa, del más reciente al más antiguo.
   function edadesParaCalculadora(p) {
-    var lineas = [], faltan = [];
+    var lineas = [], faltan = [], ilegibles = [];
     var cod = codigosEventos(p);
     eventosOrdenados(p).forEach(function (e) {
       var r = edadEvento(p, e);
-      if (r.texto) lineas.push(r.texto); else faltan.push(cod[e.id]);
+      if (e.edadManual.trim() && r.fuente !== "manual") ilegibles.push(cod[e.id]);
+      else if (r.texto) lineas.push(r.texto); else faltan.push(cod[e.id]);
     });
+    // El receptor no puede distinguir una sustitución por muestras. No enviar
+    // una serie incompleta ni cambiar de fuente sin que se corrija la entrada.
+    if (ilegibles.length) return { lineas: [], faltan: faltan, ilegibles: ilegibles };
     return { lineas: lineas, faltan: faltan };
   }
   // opciones.que: "edades" (pestaña de recurrencia) o "desplazamiento" (trinchera).
@@ -534,9 +627,9 @@
     opciones = opciones || {};
     var base = (opciones.base || CALCULADORA).split("#")[0], d = {}, panel;
     if (opciones.que === "desplazamiento") {
-      if (!(opciones.d > 0)) return null;
-      d["k-d"] = String(redondear(opciones.d, 3));
-      if (opciones.s > 0) d["k-d-s"] = String(redondear(opciones.s, 3));
+      if (p.tipoFalla === "SS" || !(opciones.d > 0)) return null;
+      d["k-d"] = cifra(metros(opciones.d));
+      if (opciones.s > 0) d["k-d-s"] = cifra(metros(opciones.s));
       d["k-tipo"] = p.tipoFalla || "N";
       panel = "campo";
     } else {
@@ -551,7 +644,8 @@
 
   // ---------------------------------------------------------------- OxCal
   function nombreOxcal(s) { return String(s || "").replace(/["\\\r\n]/g, "").trim() || "sin nombre"; }
-  function cifra(x) { return String(Math.round(x)); }
+  function cifra(x) { return x.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 14 }); }
+  function metros(x) { return redondear(x, 3) || x; }
   // Modelo de secuencia para OxCal (Bronk Ramsey, 2009; Lienkaemper y Bronk Ramsey, 2009):
   // unidades de la más antigua a la más joven, cada una como Phase con sus muestras,
   // y cada evento como Date() sin datar después de la unidad más joven que deforma.
@@ -576,7 +670,7 @@
         var n = nombreOxcal(m.codigo), pre = m.excluir ? "   // excluida: " : "   ";
         if (m.metodo === "14C" && m.edad > 0 && m.sigma > 0) cuerpo.push(pre + "R_Date(\"" + n + "\"," + cifra(m.edad) + "," + cifra(m.sigma) + ");");
         else if (m.metodo === "OSL" && m.edad > 0 && m.sigma > 0) cuerpo.push(pre + "C_Date(\"" + n + "\"," + cifra(p.anioMuestreo - m.edad) + "," + cifra(m.sigma) + ");");
-        else if (m.calMin !== "" && m.calMax !== "") {
+        else if (m.metodo !== "OSL" && m.calMin !== "" && m.calMax !== "") {
           var a = 1950 - Math.max(m.calMin, m.calMax), b = 1950 - Math.min(m.calMin, m.calMax);
           cuerpo.push(pre + "Date(\"" + n + "\",U(" + cifra(a) + "," + cifra(b) + "));");
         } else { avisos.push(m.codigo + " no tiene edad y queda fuera del modelo."); return; }
@@ -586,7 +680,8 @@
       if (activos.length) lineas.push("  Phase(\"" + nombreOxcal(u.codigo) + "\")", "  {");
       cuerpo.forEach(function (l) { lineas.push(activos.length ? l : l.replace(/^ {3}/, "  ")); });
       if (activos.length) lineas.push("  };");
-      (evPorUnidad[u.id] || []).forEach(function (e) { lineas.push("  Date(\"" + cod[e.id] + "\");"); });
+      // Si comparten unidad, E1 sigue siendo el más reciente y va al final.
+      (evPorUnidad[u.id] || []).reverse().forEach(function (e) { lineas.push("  Date(\"" + cod[e.id] + "\");"); });
     }
     lineas.push("  Boundary(\"Fin\");", " };", "};");
     if (datos < 1) avisos.push("El modelo no tiene muestras datadas.");
@@ -594,7 +689,14 @@
   }
 
   // ---------------------------------------------------------------- CSV
-  var csv = N.csv;
+  function csv(filas) {
+    // Excel puede interpretar texto como fórmula incluso entre comillas CSV.
+    return N.csv(filas.map(function (fila) {
+      return fila.map(function (v) {
+        return typeof v === "string" && /^\s*[=+@＝＋＠－-]/.test(v) ? "'" + v : v;
+      });
+    }));
+  }
   function csvMuestras(p) {
     var u = {}; p.unidades.forEach(function (x) { u[x.id] = x.codigo; });
     var filas = [["codigo", "metodo", "material", "laboratorio", "unidad", "x_m", "z_m", "edad", "sigma", "cal_min_AP", "cal_max_AP", "excluida", "nota"]];
@@ -612,9 +714,11 @@
     var filas = [["evento", "unidad_mas_joven_deformada", "edad_min_AP", "edad_max_AP", "fuente_edad", "obs", "Rs", "Rm", "Ra", "sep_vertical_m", "sigma_m"]];
     eventosOrdenados(p).forEach(function (e) {
       var r = edadEvento(p, e), s = resumenEvidencias(e.evidencias), d = dpe[e.id] || {};
-      filas.push([cod[e.id], u[e.unidadInferior] || "", r.min != null ? Math.round(r.min) : "", r.max != null ? Math.round(r.max) : "", r.fuente,
+      var fuente = r.inconsistente ? "inconsistente" : r.fuente;
+      if (e.edadManual.trim() && r.fuente !== "manual") fuente += "_manual_ilegible";
+      filas.push([cod[e.id], u[e.unidadInferior] || "", !r.inconsistente && r.min != null ? +cifra(r.min) : "", !r.inconsistente && r.max != null ? +cifra(r.max) : "", fuente,
         s.obs, s.rs, s.rm == null ? "" : s.rm, s.ra == null ? "" : redondear(s.ra, 2),
-        d.vertical != null ? redondear(d.vertical, 3) : "", d.sigma != null ? redondear(d.sigma, 3) : ""]);
+        d.vertical != null ? metros(d.vertical) : "", d.sigma != null ? metros(d.sigma) : ""]);
     });
     return csv(filas);
   }
@@ -669,6 +773,7 @@
     FORMATO: FORMATO, VERSION: VERSION, CALCULADORA: CALCULADORA,
     LITOLOGIAS: LITOLOGIAS, TIPOS_UNIDAD: TIPOS_UNIDAD, CERTEZAS: CERTEZAS, EVIDENCIAS: EVIDENCIAS, METODOS: METODOS,
     ubicados: ubicados, buscar: buscar, nuevoId: nuevoId, num: num, redondear: redondear,
+    rejillaValida: rejillaValida, errorCampo: errorCampo, cifra: cifra, metros: metros,
     proyectoNuevo: proyectoNuevo, normalizar: normalizar, serializar: serializar, deserializar: deserializar, ejemplo: ejemplo,
     dist: dist, distPuntoSegmento: distPuntoSegmento, distPuntoPolilinea: distPuntoPolilinea, longitud: longitud, area: area,
     centroide: centroide, puntoEnPoligono: puntoEnPoligono, puntoEtiqueta: puntoEtiqueta, simplificar: simplificar,

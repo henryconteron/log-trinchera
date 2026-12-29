@@ -69,9 +69,16 @@ async function revisar(nombre, ancho, alto, movil) {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  await pedir("Page.navigate", { url: base }, s);
-  for (let i = 0; i < 100 && (await evaluar("document.readyState")) !== "complete"; i++) await pausa(100);
-  await pausa(1500);
+  // IndexedDB puede tardar más que la carga HTML en un perfil recién creado.
+  async function cargar(h) {
+    await pedir("Page.navigate", { url: base + h }, s);
+    for (let i = 0; i < 450; i++) {
+      if (await evaluar("location.href === " + JSON.stringify(base + h) + " && document.readyState === 'complete' && !!window.__lt?.p")) return;
+      await pausa(100);
+    }
+    throw new Error(nombre + ": no terminó de abrir el proyecto " + h);
+  }
+  await cargar("");
   const sobra = () => evaluar("document.documentElement.scrollWidth - document.documentElement.clientWidth");
   if (!(await evaluar("document.title"))) fallos.push(nombre + ": la página no tiene título");
   const botones = "[...document.querySelectorAll('[role=tab], .pestanas button')]", n = await evaluar(botones + ".length");
@@ -84,7 +91,7 @@ async function revisar(nombre, ancho, alto, movil) {
   // Segunda visita, con un proyecto guardado: el inicio y una ficha enlazada se muestran.
   for (const [h, que] of [["", "[data-ficha]"], ["#ficha-sismos", "#vista-ficha .f-caja"], ["#informe", "#hoja *"]]) {
     await pedir("Page.navigate", { url: "about:blank" }, s); await pausa(150);
-    await pedir("Page.navigate", { url: base + h }, s); await pausa(1200);
+    await cargar(h);
     if (!(await evaluar(`document.querySelectorAll('${que}').length`))) fallos.push(`${nombre}: al volver, «${h || "inicio"}» sale vacío`);
   }
   await evaluar("Trinchera.vista('inicio')"); await pausa(200);
@@ -103,7 +110,10 @@ async function revisar(nombre, ancho, alto, movil) {
     const espero = (c, t) => { if (!c) malas.push(t); };
     const capa = (c) => clic('.f-chips.capas button:nth-child(' + c + ')', v);
     const abre = async (k) => { await clic('#v-inicio'); await clic('[data-ficha=' + k + ']'); await e(60); };
-    T.accion('proy-nuevo'); await e(400);
+    const anterior = T.p().id;
+    T.accion('proy-nuevo');
+    for (let i = 0; i < 300 && T.p().id === anterior; i++) await e(100);
+    espero(T.p().id !== anterior, 'no se creó la trinchera nueva');
     espero(vista() === 'inicio', 'una trinchera nueva abre el inicio');
     for (const k of Fichas.lista.slice(1)) { await abre(k); espero(document.documentElement.scrollWidth <= innerWidth + 1, 'la ficha vacía ' + k + ' se sale'); espero(/^(Aún sin|Sin)/.test(valor()), 'ficha vacía ' + k + ': ' + valor()); }
     Informe.abrir(); await e(60); espero(/Todavía no hay datos/.test(id('hoja').textContent) && id('n-pdf').disabled, 'informe sin datos');
