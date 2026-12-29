@@ -84,7 +84,7 @@
         return "<h2 tabindex='-1'>¿Hasta qué capa rompió la falla?</h2>" + pestanas("evento", l, e, function (z) { return cod[z.id]; }, "Sismo") + (!e ? "" :
           (p.unidades.length ? "<p class='f-et'>Toca la capa más joven que quedó cortada o doblada, aquí o en el corte.</p>" + chipsCapas(e.unidadInferior) : sinCapas("Para saber qué rompió hacen falta las capas.")) +
           (e.evidencias.length < 2 ? "<label class='f-campo'>¿Qué lo muestra?<select data-evidencia><option value=''>Elegir la evidencia</option>" + L.EVIDENCIAS.map(function (z) { return "<option value='" + z.id + "'" + (v && v.tipo === z.id ? " selected" : "") + ">" + (z.calidad == null ? "" : z.calidad + " de 5. ") + esc(z.nombre) + "</option>"; }).join("") + "</select></label>" : "<p class='f-et'>" + e.evidencias.length + " evidencias anotadas. Se editan en Más detalle.</p>") +
-          "<label class='f-campo'>¿Ya tienes su edad? <small>Si no, sale de las muestras</small><input class='f-texto' data-o='e:" + e.id + "' data-c='edadManual' data-t='txt' value='" + esc(e.edadManual) + "' placeholder='1200-1350 o 1280 ± 40' autocomplete='off'></label>");
+          "<label class='f-campo'>¿Ya tienes su edad? <small>Si no, sale de las muestras</small><input class='f-texto' data-o='e:" + e.id + "' data-c='edadManual' data-t='txt' value='" + esc(e.edadManual) + "' placeholder='1280 ± 40, 1797 d.C. o 0,8 ka' autocomplete='off'></label>");
       },
       corte: function (p) { var e = actual("evento", L.eventosOrdenados(p)); return { marcada: e && e.unidadInferior }; },
       resultado: function (p) {
@@ -94,7 +94,7 @@
         if (r.inconsistente) return { tit: c, vacio: "No cuadra", aviso: "Las muestras de encima son más viejas que las de abajo. Revisa la capa de cada una o excluye la dudosa." };
         if (!t) return { tit: c, vacio: "Sin edad todavía", nota: !e.unidadInferior && p.unidades.length ? "Primero toca hasta qué capa rompió." : p.unidades.length ? "Hace falta una muestra con edad en alguna capa." : "Escribe la edad, o pon las capas y las muestras." };
         var li = I.limites(r), malEscrita = e.edadManual && r.fuente !== "manual";
-        return { tit: c + " ocurrió hace", valor: t.valor, u: t.u, aviso: malEscrita ? "No pude leer la edad que escribiste, así que usé las muestras." : "",
+        return { tit: c + " ocurrió hace", valor: t.valor, u: t.u, aviso: malEscrita ? "No pude leer la edad que escribiste, así que usé las muestras. Vale 1200-1350, 1280 ± 40, 1797 d.C., 300 a.C. o 0,8 ka. Los miles van sin punto." : "",
           nota: r.fuente === "manual" ? "Es la edad que escribiste." : li.abajo && li.arriba ? li.abajo + " ya estaba enterrada cuando rompió, y " + li.arriba + " quedó encima después." : li.abajo ? li.abajo + " ya estaba cuando rompió. Para el otro límite falta una muestra de una capa de encima." : li.arriba + " quedó encima después. Para el otro límite falta una muestra de la capa que rompió o de abajo." };
       }
     },

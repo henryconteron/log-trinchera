@@ -115,7 +115,16 @@ igual(L.leerEdad("0"), { tipo: "fijo", valor: 0 }, "0 AP es 1950");
 igual(L.leerEdad("-50"), { tipo: "fijo", valor: -50 }, "edad posterior a 1950");
 igual(L.leerEdad("-20-150"), { tipo: "uniforme", min: -20, max: 150 }, "rango que cruza 1950");
 igual(L.leerEdad("1200-1350 cal BP"), { tipo: "uniforme", min: 1200, max: 1350 }, "cal BP");
-["1.200", "1.200 ± 50", "1.200-1.350", "12.500", "1650 ± 30 BP", "1250 BP", "AD 1797", "1200,5"].forEach(t => igual(L.leerEdad(t), null, "no se adivina «" + t + "»"));
+["1.200", "1.200 ± 50", "1.200-1.350", "12.500", "1,200", "1650 ± 30 BP", "1250 BP", "0.8 ka BP", "0 d.C.", "1.797 d.C.", "1250 AP"].forEach(t => igual(L.leerEdad(t), null, "no se adivina «" + t + "»"));
+// Años de calendario (no hay año 0: 1 d.C. es 1949 AP y 1 a.C. es 1950 AP) y miles de años.
+[["1797 d.C.", 153], ["AD 1797", 153], ["1797 AD", 153], ["1797 CE", 153], ["2016 d.C.", -66], ["1 d.C.", 1949], ["1 a.C.", 1950], ["500 BC", 2449], ["500 BCE", 2449], ["0,8 ka", 800], ["1.250 ka", 1250], ["1.2 cal ka BP", 1200], ["1200,5", 1200.5], ["1200 años", 1200]]
+  .forEach(q => igual(L.leerEdad(q[0]), { tipo: "fijo", valor: q[1] }, q[0]));
+igual(L.leerEdad("cal AD 1200-1300"), { tipo: "uniforme", min: 650, max: 750 }, "rango de calendario");
+igual(L.leerEdad("1200-1300 d.C.", "normal"), { tipo: "normal", media: 700, sigma: 25 }, "rango de calendario como normal");
+igual(L.leerEdad("1500 ± 20 d.C."), { tipo: "normal", media: 450, sigma: 20 }, "año de calendario con error");
+igual(L.leerEdad("800-500 a.C."), { tipo: "uniforme", min: 2449, max: 2749 }, "rango antes de Cristo");
+igual(L.leerEdad("100 a.C. - 50 d.C."), { tipo: "uniforme", min: 1900, max: 2049 }, "de antes a después de Cristo");
+igual(L.leerEdad("1,2 ± 0,1 ka"), { tipo: "normal", media: 1200, sigma: 100 }, "miles de años con error");
 const rutaCalc = process.env.CALCULADORA;
 if (rutaCalc) {
   const P = require(path.resolve(rutaCalc, "js/calc.js"));

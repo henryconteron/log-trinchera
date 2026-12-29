@@ -23,7 +23,8 @@ jobs:
           node tests/nucleo.cjs
           node tests/pruebas.js
           node tests/regresiones.cjs
-          node tests/cache.js
+          node tests/version.cjs
+          node tests/sinconexion.cjs
       - uses: actions/checkout@v7
         with:
           repository: henryconteron/calculadora-paleosismica

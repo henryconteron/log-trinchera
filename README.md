@@ -1,5 +1,7 @@
 # Log de trinchera
 
+Español · [English](README.en.md)
+
 Herramienta web para dibujar en el celular, en campo, el log de una trinchera paleosísmica: unidades, contactos, fallas, cuñas coluviales, muestras de datación y horizontes de evento, sobre una rejilla en metros y a escala real. Exporta la figura (PDF, SVG, PNG) y pasa las edades y el desplazamiento de los eventos a la [calculadora paleosísmica](https://henryconteron.github.io/calculadora-paleosismica/).
 
 Página: https://henryconteron.github.io/log-trinchera/
@@ -32,13 +34,14 @@ La sección **Cómo se calcula** explica las convenciones, los cálculos y sus l
 node tests/pruebas.js
 ```
 
-176 comprobaciones del modelo, la figura y el corte esquemático: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV y SVG bien formado. Con `CALCULADORA=../calculadora-paleosismica` compara además el lector de edades con el de la calculadora.
+199 comprobaciones del modelo, la figura y el corte esquemático: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV y SVG bien formado. Con `CALCULADORA=../calculadora-paleosismica` son 241, porque compara además el lector de edades con el de la calculadora.
 
 ```
-node tests/cache.js
+node tests/version.cjs
+node tests/sinconexion.cjs
 ```
 
-Comprueba que el trabajador de servicio borra solo sus propias cachés (otras aplicaciones del mismo dominio guardan ahí su copia sin conexión) y que guarda todos los archivos que pide la página. Al publicar cambios hay que subir el número de versión en `sw.js` y en `index.html`; esta prueba falla si no coinciden.
+La primera comprueba que la página y la copia sin conexión piden los archivos con la huella de su contenido. Después de cambiar un archivo, corre `node tests/version.cjs --poner`. La segunda comprueba que la copia está completa, que no mezcla versiones y que no toca las de otras páginas del mismo dominio.
 
 ```
 npx http-server -p 8123 .
@@ -71,3 +74,5 @@ MIT. Las letras Fredoka y Nunito Sans llevan licencia SIL OFL 1.1 (`vendor/letra
 ## Citar y cambios
 
 Los datos para citar están en [CITATION.cff](CITATION.cff) (GitHub los muestra en «Cite this repository») y los cambios, en [CHANGELOG.md](CHANGELOG.md). Cada cambio corre las pruebas de cálculo y `node tests/pagina.mjs`, que abre la página en Chrome y recorre todas las secciones, las fichas y el informe (necesita Node 22, sin instalar nada más).
+
+Para avisar de un error o proponer un cambio, mira [CONTRIBUTING.md](CONTRIBUTING.md).

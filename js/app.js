@@ -830,7 +830,7 @@
       h.push("<div class='tarjeta'><div class='fila'><span class='muestra-color' style='background:" + D.colorEvento(E.p, e.id) + "'></span><span class='codigo crece'>" + cod[e.id] + "</span><span class='nota' style='margin:0'>" + nh + " horizonte" + (nh === 1 ? "" : "s") + " dibujado" + (nh === 1 ? "" : "s") + "</span></div>" +
         "<div class='rejilla-campos' style='margin-top:8px'>" +
         campo("Unidad más joven que rompe o deforma", sel(o, "unidadInferior", opcionesUnidades(e.unidadInferior, "Elegir…"), " data-rehacer"), true) +
-        campo("Edad escrita a mano (opcional; p. ej. de OxCal)", inp(o, "edadManual", e.edadManual, "txt", " placeholder='1200-1350 o 1280 ± 40'"), true) + "</div>" +
+        campo("Edad escrita a mano (opcional; p. ej. de OxCal)", inp(o, "edadManual", e.edadManual, "txt", " placeholder='1280 ± 40, 1797 d.C. o 0,8 ka'"), true) + "</div>" +
         "<h3>Evidencias (calidad 0–5)</h3><ul class='lista-evid'>" + evs + "</ul>" +
         "<div class='acciones'><button class='boton chico' type='button' data-accion='evid-nueva' data-id='" + e.id + "'>+ Evidencia</button></div>" +
         "<div data-calc-evento='" + e.id + "'>" + calculosEvento(e) + "</div>" +

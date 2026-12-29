@@ -472,25 +472,55 @@
 
   // Leer una edad escrita a mano, con los mismos formatos que la calculadora.
   // 0 AP es 1950 y las edades negativas son posteriores (−50 = 2000).
+  // Escala de una edad escrita a mano: años AP, años de calendario (d.C., AD, a.C., BC) o miles de años (ka).
+  // No hay año 0: 1 d.C. es 1949 AP y 1 a.C. es 1950 AP.
+  var DESPUES = "(?:d\\.?\\s?C\\.?|A\\.?D\\.?|C\\.?E\\.?)", ANTES = "(?:a\\.?\\s?C\\.?|B\\.?C\\.?(?:E\\.?)?)";
+  function anioAP(d, antes) {
+    function ap(v) { return antes ? 1949 + v : 1950 - v; }
+    if (d.tipo === "fijo") return d.valor >= 1 && (antes || d.valor <= 2200) ? { tipo: "fijo", valor: ap(d.valor) } : null;
+    if (d.tipo === "normal") return d.media >= 1 && (antes || d.media <= 2200) ? { tipo: "normal", media: ap(d.media), sigma: d.sigma } : null;
+    return d.min >= 1 && (antes || d.max <= 2200) ? { tipo: "uniforme", min: Math.min(ap(d.min), ap(d.max)), max: Math.max(ap(d.min), ap(d.max)) } : null;
+  }
+  function deRango(a, b, modoRango) {
+    if (a === b) return { tipo: "fijo", valor: a };
+    return modoRango === "normal" ? { tipo: "normal", media: (a + b) / 2, sigma: Math.abs(b - a) / 4 } : { tipo: "uniforme", min: Math.min(a, b), max: Math.max(a, b) };
+  }
   function leerEdad(txt, modoRango) {
-    var t = String(txt == null ? "" : txt).trim();
+    var t = String(txt == null ? "" : txt).replace(/\u2212/g, "-").trim(), m, d, k = 1;
     if (!t) return null;
-    // «cal BP» o «cal AP» al final se acepta; «BP» solo no, porque suele ser radiocarbono sin calibrar.
-    t = t.replace(/\u2212/g, "-").replace(/\s*cal\.?\s*(?:BP|AP)\.?$/i, "").trim();
-    // «1.200» puede ser mil doscientos o 1,2 años: no se adivina.
-    if (/(?:^|[^\d.])[1-9]\d{0,2}\.\d{3}(?!\d)/.test(t)) return null;
-    var m = t.match(/^([+-]?\d+(?:\.\d+)?)\s*(?:±|\+\/?-)\s*(\d+(?:\.\d+)?)$/);
+    // De antes a después de Cristo: «100 a.C. - 50 d.C.».
+    m = t.match(new RegExp("^(\\d+)\\s*" + ANTES + "\\s*(?:-|–|—|a)\\s*(\\d+)\\s*" + DESPUES + "$", "i"));
+    if (m) return +m[1] >= 1 && +m[2] >= 1 && +m[2] <= 2200 ? deRango(1949 + +m[1], 1950 - +m[2], modoRango) : null;
+    [[ANTES, true], [DESPUES, false]].some(function (q) {
+      m = t.match(new RegExp("^(?:cal\\.?\\s*)?" + q[0] + "\\s*(\\d.*)$", "i")) || t.match(new RegExp("^(\\d.*?)\\s*(?:cal\\.?\\s*)?" + q[0] + "$", "i"));
+      if (m) d = { interior: m[1], antes: q[1] };
+      return !!m;
+    });
+    if (d) {
+      var c = leerEdad(d.interior, "uniforme");
+      c = c && /^[\d\s±+\/a–—-]+$/.test(d.interior) ? anioAP(c, d.antes) : null;
+      return c && c.tipo === "uniforme" ? deRango(c.min, c.max, modoRango) : c;
+    }
+    // Miles de años: el punto y la coma son decimales («1.250 ka» son 1250 años).
+    m = t.match(/^(\d.*?)\s*(?:cal\.?\s*)?ka$/i) || t.match(/^(\d.*?)\s*(?:cal\.?\s*ka\s*|ka\s*cal\.?\s*)(?:BP|AP)\.?$/i);
+    if (m) { k = 1000; t = m[1].replace(/,/g, "."); }
+    else {
+      // «cal BP» o «cal AP» al final se acepta; «BP» solo no, porque suele ser radiocarbono sin calibrar.
+      t = t.replace(/\s*cal\.?\s*(?:BP|AP)\.?$/i, "").replace(/\s*años$/i, "").trim();
+      // «1.200» y «1,200» pueden ser mil doscientos o 1,2 años: no se adivina.
+      if (/(?:^|[^\d.,])[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(t)) return null;
+      t = t.replace(/(\d),(\d)/g, "$1.$2");
+    }
+    function num(v) { return +(+v * k).toPrecision(12); }
+    m = t.match(/^([+-]?\d+(?:\.\d+)?)\s*(?:±|\+\/?-)\s*(\d+(?:\.\d+)?)$/);
     if (m) {
-      var mu = +m[1], sd = +m[2];
+      var mu = num(m[1]), sd = num(m[2]);
+      if (!Number.isFinite(mu) || !Number.isFinite(sd)) return null;
       return sd > 0 ? { tipo: "normal", media: mu, sigma: sd } : { tipo: "fijo", valor: mu };
     }
     m = t.match(/^([+-]?\d+(?:\.\d+)?)\s*(?:-|–|—|a)\s*([+-]?\d+(?:\.\d+)?)$/);
-    if (m) {
-      var a = Math.min(+m[1], +m[2]), b = Math.max(+m[1], +m[2]);
-      if (a === b) return { tipo: "fijo", valor: a };
-      return modoRango === "normal" ? { tipo: "normal", media: (a + b) / 2, sigma: (b - a) / 4 } : { tipo: "uniforme", min: a, max: b };
-    }
-    return /^[+-]?\d+(?:\.\d+)?$/.test(t) ? { tipo: "fijo", valor: +t } : null;
+    if (m) return Number.isFinite(num(m[1])) && Number.isFinite(num(m[2])) ? deRango(num(m[1]), num(m[2]), modoRango) : null;
+    return /^[+-]?\d+(?:\.\d+)?$/.test(t) && Number.isFinite(num(t)) ? { tipo: "fijo", valor: num(t) } : null;
   }
 
   // Edad de un evento acotada por las muestras: el evento es más joven que toda

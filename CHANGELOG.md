@@ -2,6 +2,11 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
+## Sin publicar
+
+- Una edad escrita a mano admite años de calendario y miles de años: `1797 d.C.`, `AD 1797`, `300 a.C.`, `1200-1300 d.C.`, `0,8 ka`. Se convierten a años AP. Antes se rechazaban. `1.200` y `1,200` se siguen rechazando porque pueden ser mil doscientos o 1,2.
+- Sin conexión, la página ya no puede mezclar archivos de dos versiones después de una actualización a medias.
+
 ## 2026-12-29
 
 - **OxCal: si dos eventos deforman la misma capa, el más antiguo sale primero.** Antes salían al revés. Vuelve a exportar esos modelos.
