@@ -242,6 +242,24 @@ verdad(ox7.indexOf('// excluida: R_Date("M-3"') > 0 && ox7.indexOf('Phase("U4")'
 verdad(ox7.indexOf('Date("M-2",U(340,535));') > 0, "rango calendario como U() en d.C.");
 verdad(L.oxcal(L.normalizar({ nombre: 'a"b', unidades: [], eventos: [], elementos: [] })).texto.indexOf('Sequence("ab")') > 0, "comillas fuera de los nombres");
 
+// --- Trinchera real: Penrose Drive, Utah (DuRoss et al., 2014) ---
+const penrose = require("./penrose.js");
+for (const modo of ["fecha", "limite"]) {
+  const q = penrose(modo), t = q.texto, orden = ['Phase("2")', '"E7"', 'Phase("3")', '"E6"', 'Phase("S1")', '"E5"', 'Phase("5")', 'Phase("S2")', '"E4"', 'Phase("6a")', '"E3"', 'Phase("6b")', 'Phase("S3")', '"E2"', 'Phase("S4")', '"E1"', 'Phase("S5")'].map(k => t.indexOf(k));
+  verdad(q.avisos.length === 0 && orden.every((v, i) => v > 0 && (!i || v > orden[i - 1])), "Penrose, " + modo + ": orden del modelo publicado");
+  ["C_Date(\"L6\",-15760,340)", "C_Date(\"L5\",-14980,680)", "C_Date(\"Godsey\",-13619,1360)", "C_Date(\"L7\",-8940,600)", "C_Date(\"L8\",-5350,440)", "R_Date(\"R13\",10000,75)", "R_Date(\"R12\",495,30)"]
+    .forEach(k => verdad(t.includes(k), "Penrose: " + k + " como en el apéndice E"));
+  const n = r => (t.match(r) || []).length;
+  igual([n(/ Date\("E/g), n(/ Boundary\("E/g), n(/Zero_Boundary\("Inicio S4"\);\n  Phase\("S4"\)/g)], modo === "fecha" ? [7, 0, 0] : [0, 7, 1], "Penrose, " + modo + ": eventos como fecha o como límite");
+  q.publicado.forEach((e, i) => { const r = L.edadEvento(q.proyecto, q.proyecto.eventos[i]); verdad(!r.inconsistente && r.min <= e.publicado.media && e.publicado.media <= r.max, "Penrose: el rango simple de E" + (i + 1) + " (" + r.texto + ") contiene la edad publicada, " + e.publicado.media); });
+}
+{ // Tabla 3 del informe: separación acumulada (punto medio del rango) y desplazamiento de cada sismo.
+  const q = penrose("fecha").proyecto, S = { S4: 1.4, S3: 2.4, "6a": 3.55, S2: 4.7, S1: 5.85, 3: 7.25 };
+  for (const u in S) q.elementos.push({ id: "s" + u, tipo: "separacion", unidad: q.unidades.find(x => x.codigo === u).id, puntos: [[1, 0], [1.5, S[u]]], sigma: 0.1 });
+  igual(L.desplazamientoPorEvento(q).eventos.slice(0, 6).map(r => +r.vertical.toFixed(2)), [1.4, 1, 1.15, 1.15, 1.15, 1.4], "Penrose: desplazamiento de cada sismo desde la separación acumulada");
+}
+igual(L.normalizar({ eventos: [{ oxcal: "otra cosa" }, { oxcal: "suelo" }] }).eventos.map(e => e.oxcal), ["fecha", "suelo"], "modelo del evento desconocido vuelve a fecha");
+
 // --- CSV ---
 const csvM = L.csvMuestras(ej).trim().split("\n");
 igual(csvM.length, 5, "filas de muestras");

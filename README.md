@@ -34,7 +34,7 @@ La sección **Cómo se calcula** explica las convenciones, los cálculos y sus l
 node tests/pruebas.js
 ```
 
-199 comprobaciones del modelo, la figura y el corte esquemático: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV y SVG bien formado. Con `CALCULADORA=../calculadora-paleosismica` son 241, porque compara además el lector de edades con el de la calculadora.
+233 comprobaciones del modelo, la figura y el corte esquemático: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV, SVG bien formado y una trinchera publicada (Penrose Drive, Utah; DuRoss et al., 2014) con sus siete sismos. Con `CALCULADORA=../calculadora-paleosismica` son 275, porque compara además el lector de edades con el de la calculadora.
 
 ```
 node tests/version.cjs

@@ -830,7 +830,8 @@
       h.push("<div class='tarjeta'><div class='fila'><span class='muestra-color' style='background:" + D.colorEvento(E.p, e.id) + "'></span><span class='codigo crece'>" + cod[e.id] + "</span><span class='nota' style='margin:0'>" + nh + " horizonte" + (nh === 1 ? "" : "s") + " dibujado" + (nh === 1 ? "" : "s") + "</span></div>" +
         "<div class='rejilla-campos' style='margin-top:8px'>" +
         campo("Unidad más joven que rompe o deforma", sel(o, "unidadInferior", opcionesUnidades(e.unidadInferior, "Elegir…"), " data-rehacer"), true) +
-        campo("Edad escrita a mano (opcional; p. ej. de OxCal)", inp(o, "edadManual", e.edadManual, "txt", " placeholder='1280 ± 40, 1797 d.C. o 0,8 ka'"), true) + "</div>" +
+        campo("Edad escrita a mano (opcional; p. ej. de OxCal)", inp(o, "edadManual", e.edadManual, "txt", " placeholder='1280 ± 40, 1797 d.C. o 0,8 ka'"), true) +
+        campo("En el modelo OxCal, el sismo ocurrió", sel(o, "oxcal", opciones(L.MODELOS_OXCAL, e.oxcal), " data-rehacer"), true) + "</div>" +
         "<h3>Evidencias (calidad 0–5)</h3><ul class='lista-evid'>" + evs + "</ul>" +
         "<div class='acciones'><button class='boton chico' type='button' data-accion='evid-nueva' data-id='" + e.id + "'>+ Evidencia</button></div>" +
         "<div data-calc-evento='" + e.id + "'>" + calculosEvento(e) + "</div>" +
@@ -839,7 +840,7 @@
     });
     h.push("<h3>Calculadora paleosísmica</h3><div id='resumen-calc'>" + resumenCalculadora() + "</div>");
     var ox = L.oxcal(E.p);
-    h.push("<h3>Modelo bayesiano en OxCal</h3><p class='nota'>Secuencia con las unidades en orden y cada evento como fecha sin datar (Lienkaemper y Bronk Ramsey, 2009). Pégalo en OxCal Online, revisa la curva de calibración y luego copia las curvas de los eventos a la calculadora.</p>" +
+    h.push("<h3>Modelo bayesiano en OxCal</h3><p class='nota'>Secuencia con las unidades en orden y cada evento según lo que elijas en su tarjeta (Lienkaemper y Bronk Ramsey, 2009). La elección puede mover la edad cientos de años: está explicado en «Cómo se calcula». Pégalo en OxCal Online, revisa la curva de calibración y luego copia las curvas de los eventos a la calculadora.</p>" +
       ox.avisos.map(function (a) { return "<p class='aviso'>" + esc(a) + "</p>"; }).join("") +
       "<pre class='codigo-bloque' tabindex='0' role='region' aria-label='Código para OxCal'>" + esc(ox.texto) + "</pre><div class='acciones'><button class='boton chico' type='button' data-accion='oxcal-copiar'>Copiar</button><button class='boton chico' type='button' data-accion='oxcal-bajar'>Descargar .oxcal</button></div>");
     return h.join("");

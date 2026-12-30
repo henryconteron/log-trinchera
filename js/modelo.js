@@ -120,6 +120,13 @@
       .map(function (q) { return [+q[0], +q[1]]; });
   }
 
+  // Cómo entra un evento en el modelo de OxCal: qué se supone sobre la capa que deforma.
+  var MODELOS_OXCAL = [
+    { id: "fecha", nombre: "En algún momento entre las dos capas" },
+    { id: "limite", nombre: "Al terminar de formarse la capa que rompe" },
+    { id: "suelo", nombre: "Poco después de sus muestras: enterró el suelo" }
+  ];
+
   // Completa campos que falten y descarta lo que no se pueda leer. No lanza errores.
   function normalizar(o, avisos) {
     o = o && typeof o === "object" ? o : {};
@@ -156,7 +163,7 @@
       return {
         id: txt(e.id) || nuevoId("e"),
         unidadInferior: idsU.indexOf(e.unidadInferior) >= 0 ? e.unidadInferior : "",
-        edadManual: txt(e.edadManual), nota: txt(e.nota),
+        edadManual: txt(e.edadManual), nota: txt(e.nota), oxcal: buscar(MODELOS_OXCAL, e.oxcal) ? e.oxcal : "fecha",
         evidencias: (Array.isArray(e.evidencias) ? e.evidencias : []).filter(Boolean).map(function (v) {
           var t = buscar(EVIDENCIAS, v.tipo) ? v.tipo : "otra";
           var c = v.calidad === null || v.calidad === "" || v.calidad === undefined ? buscar(EVIDENCIAS, t).calidad : num(v.calidad, null);
@@ -678,7 +685,8 @@
   function metros(x) { return redondear(x, 3) || x; }
   // Modelo de secuencia para OxCal (Bronk Ramsey, 2009; Lienkaemper y Bronk Ramsey, 2009):
   // unidades de la más antigua a la más joven, cada una como Phase con sus muestras,
-  // y cada evento como Date() sin datar después de la unidad más joven que deforma.
+  // y cada evento como Date() sin datar después de la unidad más joven que deforma. Si la persona
+  // lo elige, como Boundary(), con Zero_Boundary() antes de un suelo enterrado (DuRoss et al., 2014).
   function oxcal(p) {
     var cod = codigosEventos(p), lineas = [], avisos = [];
     var porUnidad = {}; p.unidades.forEach(function (u) { porUnidad[u.id] = []; });
@@ -707,11 +715,14 @@
         if (!m.excluir) datos++;
       });
       var activos = cuerpo.filter(function (l) { return l.indexOf("//") < 0; });
+      // Si comparten unidad, E1 sigue siendo el más reciente y va al final.
+      var evs = (evPorUnidad[u.id] || []).reverse();
+      // Suelo enterrado: la densidad de muestras crece desde cero hasta el sismo que lo sepulta.
+      if (activos.length && evs.length && evs[0].oxcal === "suelo") lineas.push("  Zero_Boundary(\"Inicio " + nombreOxcal(u.codigo) + "\");");
       if (activos.length) lineas.push("  Phase(\"" + nombreOxcal(u.codigo) + "\")", "  {");
       cuerpo.forEach(function (l) { lineas.push(activos.length ? l : l.replace(/^ {3}/, "  ")); });
       if (activos.length) lineas.push("  };");
-      // Si comparten unidad, E1 sigue siendo el más reciente y va al final.
-      (evPorUnidad[u.id] || []).reverse().forEach(function (e) { lineas.push("  Date(\"" + cod[e.id] + "\");"); });
+      evs.forEach(function (e) { lineas.push("  " + (e.oxcal === "limite" || e.oxcal === "suelo" ? "Boundary" : "Date") + "(\"" + cod[e.id] + "\");"); });
     }
     lineas.push("  Boundary(\"Fin\");", " };", "};");
     if (datos < 1) avisos.push("El modelo no tiene muestras datadas.");
@@ -801,7 +812,7 @@
 
   return {
     FORMATO: FORMATO, VERSION: VERSION, CALCULADORA: CALCULADORA,
-    LITOLOGIAS: LITOLOGIAS, TIPOS_UNIDAD: TIPOS_UNIDAD, CERTEZAS: CERTEZAS, EVIDENCIAS: EVIDENCIAS, METODOS: METODOS,
+    LITOLOGIAS: LITOLOGIAS, TIPOS_UNIDAD: TIPOS_UNIDAD, CERTEZAS: CERTEZAS, EVIDENCIAS: EVIDENCIAS, METODOS: METODOS, MODELOS_OXCAL: MODELOS_OXCAL,
     ubicados: ubicados, buscar: buscar, nuevoId: nuevoId, num: num, redondear: redondear,
     rejillaValida: rejillaValida, errorCampo: errorCampo, cifra: cifra, metros: metros,
     proyectoNuevo: proyectoNuevo, normalizar: normalizar, serializar: serializar, deserializar: deserializar, ejemplo: ejemplo,

@@ -2,6 +2,12 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
+## Sin publicar
+
+- En la tarjeta de cada evento puedes elegir cómo entra en el modelo de OxCal: en algún momento entre las capas (como hasta ahora), al terminar de formarse la capa que rompe, o poco después de sus muestras porque enterró un suelo. Si no eliges, el código es el mismo de antes.
+- Primera comprobación con una trinchera publicada: Penrose Drive, Utah (DuRoss et al., 2014), siete sismos y 20 muestras. El rango simple contiene las siete edades publicadas. Detalles en «Cómo se calcula».
+- Un muestreador independiente (`tests/python/secuencia_oxcal.py`) resuelve los modelos que genera la página.
+
 ## 2026-12-29
 
 - Una edad escrita a mano admite años de calendario y miles de años: `1797 d.C.`, `AD 1797`, `300 a.C.`, `1200-1300 d.C.`, `0,8 ka`. Se convierten a años AP. Antes se rechazaban. `1.200` y `1,200` se siguen rechazando porque pueden ser mil doscientos o 1,2.

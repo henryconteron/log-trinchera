@@ -1,0 +1,28 @@
+/* Modelo v4b de Penrose Drive (DuRoss et al., 2014, apéndice E), condensado. L9 combina sus dos edades. */
+Plot()
+{
+ Sequence("SLCS_Penrose_v4b")
+ {
+  Boundary("start");
+  Phase("Unit 2"){ C_Date("L6",-15760,340); C_Date("L5",-14980,680); };
+  Boundary("P6");
+  C_Date("Godsey",-13619,1360);
+  Boundary("P5");
+  Phase("S1"){ R_Date("R13",10000,75); R_Date("R1",9940,65); R_Date("R3",9550,55); };
+  Boundary("P4");
+  C_Date("L7",-8940,600);
+  Phase("S2"){ R_Date("R15",9400,50); R_Date("R6a",9350,50); R_Date("R6b",8990,55); };
+  Boundary("P3b");
+  C_Date("L8",-5350,440);
+  Boundary("P3a");
+  C_Date("L9",-6241,425.6);
+  Phase("S3"){ R_Date("R8",5480,50); R_Date("R10a",5800,75); R_Date("R10b",5470,40); };
+  Boundary("P2");
+  Zero_Boundary("Unit 7");
+  Phase("S4"){ R_Date("R9b",3960,45); R_Date("R14a",3790,65); R_Date("R14b",3790,40); };
+  Boundary("P1");
+  Zero_Boundary("Unit 8");
+  Phase("S5"){ R_Date("R11",490,35); R_Date("R12",495,30); };
+  Boundary("Hist",1847);
+ };
+};

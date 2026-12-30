@@ -1,0 +1,93 @@
+{
+ "fuente": "DuRoss, C. B., Hylland, M. D., McDonald, G. N., Crone, A. J., Personius, S. F., Gold, R. D. y Mahan, S. A. (2014). Trinchera Penrose Drive, falla Wasatch, Salt Lake City. Utah Geological Survey Special Study 149, apéndices C a F. Edades de laboratorio, modelo v4b y resultados de OxCal 4.1 con IntCal09.",
+ "nota": "cal = rango calibrado de 95.4 % con IntCal09, calculado aparte. Godsey y L9 van como edad anterior a 2010 para que den el mismo C_Date del informe.",
+ "anioMuestreo": 2010,
+ "unidades_de_joven_a_antigua": ["S5", "8", "S4", "7", "S3", "6b", "6a", "S2", "5", "S1", "4", "3", "2"],
+ "muestras": [
+  ["L6", "2", "OSL", 17770, 340],
+  ["L5", "2", "OSL", 16990, 680],
+  ["Godsey", "3", "OSL", 15629, 1360],
+  ["R13", "S1", "14C", 10000, 75, 11244, 11808],
+  ["R1", "S1", "14C", 9940, 65, 11224, 11698],
+  ["R3", "S1", "14C", 9550, 55, 10697, 11123],
+  ["L7", "5", "OSL", 10950, 600],
+  ["R15", "S2", "14C", 9400, 50, 10507, 10748],
+  ["R6a", "S2", "14C", 9350, 50, 10419, 10702],
+  ["R6b", "S2", "14C", 8990, 55, 9918, 10243],
+  ["L8", "6a", "OSL", 7360, 440],
+  ["L9", "6b", "OSL", 8251, 425.6],
+  ["R8", "S3", "14C", 5480, 50, 6189, 6397],
+  ["R10a", "S3", "14C", 5800, 75, 6414, 6777],
+  ["R10b", "S3", "14C", 5470, 40, 6189, 6391],
+  ["R9b", "S4", "14C", 3960, 45, 4256, 4526],
+  ["R14a", "S4", "14C", 3790, 65, 3986, 4407],
+  ["R14b", "S4", "14C", 3790, 40, 3994, 4376],
+  ["R11", "S5", "14C", 490, 35, 496, 620],
+  ["R12", "S5", "14C", 495, 30, 502, 549]
+ ],
+ "eventos": [
+  {
+   "unidad": "S4",
+   "publicado": {
+    "media": 3998,
+    "dos_sigma": 497,
+    "p5": 3530,
+    "p95": 4245
+   }
+  },
+  {
+   "unidad": "S3",
+   "publicado": {
+    "media": 5888,
+    "dos_sigma": 705,
+    "p5": 5135,
+    "p95": 6250
+   }
+  },
+  {
+   "unidad": "6a",
+   "publicado": {
+    "media": 7515,
+    "dos_sigma": 760,
+    "p5": 6890,
+    "p95": 8150
+   }
+  },
+  {
+   "unidad": "S2",
+   "publicado": {
+    "media": 9705,
+    "dos_sigma": 1113,
+    "p5": 8385,
+    "p95": 10185
+   }
+  },
+  {
+   "unidad": "S1",
+   "publicado": {
+    "media": 10866,
+    "dos_sigma": 239,
+    "p5": 10675,
+    "p95": 11055
+   }
+  },
+  {
+   "unidad": "3",
+   "publicado": {
+    "media": 12081,
+    "dos_sigma": 1587,
+    "p5": 11400,
+    "p95": 13830
+   }
+  },
+  {
+   "unidad": "2",
+   "publicado": {
+    "media": 16468,
+    "dos_sigma": 1912,
+    "p5": 14580,
+    "p95": 17655
+   }
+  }
+ ]
+}
