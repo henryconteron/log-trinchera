@@ -102,6 +102,7 @@
   // Huella del contenido, sin las fechas de guardado: abrir un log no cuenta como cambiarlo.
   function huella(p) {
     var c = normalizar(JSON.parse(JSON.stringify(p))); c.modificado = ""; c.respaldo = null;
+    c.eventos.forEach(function (e) { if (!e.oxcal) delete e.oxcal; }); // Sin elegir: la misma huella que antes de existir el campo.
     var t = JSON.stringify(c), h = 0x811c9dc5;
     for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return t.length + "-" + h.toString(16);
@@ -121,10 +122,11 @@
   }
 
   // Cómo entra un evento en el modelo de OxCal: qué se supone sobre la capa que deforma.
+  // Sin elegir ("") sale como "fecha", con aviso: la elección puede mover la edad cientos de años.
   var MODELOS_OXCAL = [
-    { id: "fecha", nombre: "En algún momento entre las dos capas" },
-    { id: "limite", nombre: "Al terminar de formarse la capa que rompe" },
-    { id: "suelo", nombre: "Poco después de sus muestras: enterró el suelo" }
+    { id: "fecha", corto: "Entre las dos capas", nombre: "En algún momento entre las dos capas" },
+    { id: "limite", corto: "Al terminar la capa", nombre: "Al terminar de formarse la capa que rompe" },
+    { id: "suelo", corto: "Enterró el suelo", nombre: "Poco después de sus muestras: enterró el suelo" }
   ];
 
   // Completa campos que falten y descarta lo que no se pueda leer. No lanza errores.
@@ -163,7 +165,7 @@
       return {
         id: txt(e.id) || nuevoId("e"),
         unidadInferior: idsU.indexOf(e.unidadInferior) >= 0 ? e.unidadInferior : "",
-        edadManual: txt(e.edadManual), nota: txt(e.nota), oxcal: buscar(MODELOS_OXCAL, e.oxcal) ? e.oxcal : "fecha",
+        edadManual: txt(e.edadManual), nota: txt(e.nota), oxcal: buscar(MODELOS_OXCAL, e.oxcal) ? e.oxcal : "",
         evidencias: (Array.isArray(e.evidencias) ? e.evidencias : []).filter(Boolean).map(function (v) {
           var t = buscar(EVIDENCIAS, v.tipo) ? v.tipo : "otra";
           var c = v.calidad === null || v.calidad === "" || v.calidad === undefined ? buscar(EVIDENCIAS, t).calidad : num(v.calidad, null);
@@ -688,7 +690,7 @@
   // y cada evento como Date() sin datar después de la unidad más joven que deforma. Si la persona
   // lo elige, como Boundary(), con Zero_Boundary() antes de un suelo enterrado (DuRoss et al., 2014).
   function oxcal(p) {
-    var cod = codigosEventos(p), lineas = [], avisos = [];
+    var cod = codigosEventos(p), lineas = [], avisos = [], sinElegir = [];
     var porUnidad = {}; p.unidades.forEach(function (u) { porUnidad[u.id] = []; });
     p.elementos.forEach(function (m) {
       if (m.tipo !== "muestra") return;
@@ -722,11 +724,37 @@
       if (activos.length) lineas.push("  Phase(\"" + nombreOxcal(u.codigo) + "\")", "  {");
       cuerpo.forEach(function (l) { lineas.push(activos.length ? l : l.replace(/^ {3}/, "  ")); });
       if (activos.length) lineas.push("  };");
-      evs.forEach(function (e) { lineas.push("  " + (e.oxcal === "limite" || e.oxcal === "suelo" ? "Boundary" : "Date") + "(\"" + cod[e.id] + "\");"); });
+      evs.forEach(function (e) {
+        var q = buscar(MODELOS_OXCAL, e.oxcal);
+        if (!q) sinElegir.push(cod[e.id]);
+        lineas.push("  " + (e.oxcal === "limite" || e.oxcal === "suelo" ? "Boundary" : "Date") + "(\"" + cod[e.id] + "\"); // " + (q ? q.nombre : MODELOS_OXCAL[0].nombre + " (sin elegir)"));
+      });
     }
     lineas.push("  Boundary(\"Fin\");", " };", "};");
     if (datos < 1) avisos.push("El modelo no tiene muestras datadas.");
+    if (sinElegir.length) avisos.push("Falta decir cuándo ocurrió " + sinElegir.reverse().join(", ") + " respecto a la capa que rompe. Mientras tanto entra como «" + MODELOS_OXCAL[0].nombre.toLowerCase() + "». La elección puede mover la edad cientos de años.");
     return { texto: lineas.join("\n") + "\n", avisos: avisos };
+  }
+
+  // La misma secuencia que oxcal(), en piezas para js/secuencia.js. Las edades van calibradas, como rango 2σ.
+  // supuesto: "fecha", "limite" o "suelo" para todos los sismos, o nada para usar lo elegido en cada uno.
+  function piezasSecuencia(p, supuesto) {
+    var cod = codigosEventos(p), l = [{ k: "limite", n: "Inicio" }], fuera = [];
+    for (var i = p.unidades.length - 1; i >= 0; i--) {
+      var u = p.unidades[i], m = [];
+      p.elementos.forEach(function (x) {
+        if (x.tipo !== "muestra" || x.excluir || x.unidad !== u.id) return;
+        var e = edadMuestra(x, p.anioMuestreo);
+        if (e.error || !(e.max > e.min)) { fuera.push(x.codigo); return; }
+        m.push(x.metodo === "14C" || x.metodo === "OSL" ? { media: (e.min + e.max) / 2, sigma: (e.max - e.min) / 4 } : { min: e.min, max: e.max });
+      });
+      var evs = p.eventos.filter(function (e) { return e.unidadInferior === u.id; }).reverse(), como = function (e) { return supuesto || e.oxcal || "fecha"; };
+      if (m.length && evs.length && como(evs[0]) === "suelo") l.push({ k: "cero", n: "Inicio " + u.codigo });
+      if (m.length) l.push({ k: "grupo", m: m });
+      evs.forEach(function (e) { l.push({ k: como(e) === "fecha" ? "fecha" : "limite", n: cod[e.id] }); });
+    }
+    l.push({ k: "limite", n: "Fin" });
+    return { piezas: l, fuera: fuera };
   }
 
   // ---------------------------------------------------------------- CSV
@@ -775,7 +803,7 @@
       u3 = U("U3", "Limo arenoso", "limo", "deposito"), u4 = U("U4", "Cuña coluvial antigua", "coluvion", "cuna"),
       u5 = U("U5", "Arena con grava", "arena", "deposito"), u6 = U("U6", "Grava", "grava", "deposito");
     p.unidades = [u1, u2, u3, u4, u5, u6];
-    var ev = function (u, lista) { return { id: nuevoId("e"), unidadInferior: u.id, edadManual: "", nota: "", evidencias: lista.map(function (t) { return { id: nuevoId("v"), tipo: t, calidad: buscar(EVIDENCIAS, t).calidad, elemento: "", nota: "" }; }) }; };
+    var ev = function (u, lista) { return { id: nuevoId("e"), unidadInferior: u.id, edadManual: "", nota: "", oxcal: "fecha", evidencias: lista.map(function (t) { return { id: nuevoId("v"), tipo: t, calidad: buscar(EVIDENCIAS, t).calidad, elemento: "", nota: "" }; }) }; };
     var e1 = ev(u3, ["punta-cuna"]), e2 = ev(u5, ["punta-cuna", "punta-moderada"]);
     p.eventos = [e1, e2];
     var poli = function (u, pts) { return { id: nuevoId("l"), tipo: "unidad", unidad: u.id, puntos: pts }; };
@@ -824,6 +852,6 @@
     edadMuestra: edadMuestra, leerEdad: leerEdad, leerCampo: leerCampo, huella: huella, marcarRespaldo: marcarRespaldo, respaldoPendiente: respaldoPendiente, edadEvento: edadEvento, resumenEvidencias: resumenEvidencias,
     separacion: separacion, eventosQueAfectan: eventosQueAfectan, desplazamientoPorEvento: desplazamientoPorEvento,
     base64url: base64url, leerBase64url: leerBase64url, edadesParaCalculadora: edadesParaCalculadora, enlaceCalculadora: enlaceCalculadora,
-    oxcal: oxcal, csvMuestras: csvMuestras, csvEventos: csvEventos
+    oxcal: oxcal, piezasSecuencia: piezasSecuencia, csvMuestras: csvMuestras, csvEventos: csvEventos
   };
 });

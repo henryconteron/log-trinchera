@@ -5,6 +5,7 @@
 (function () {
   "use strict";
   var L = window.Log, D = window.Dibujo, A = window.Almacen;
+  var VERSION_JS = new URL(document.currentScript.src).search; // «?v=huella», también para js/secuencia.js
   var K = 100; // unidades SVG por metro en pantalla
   var $ = function (id) { return document.getElementById(id); };
   var svg = $("lienzo"), gCont = $("g-contenido"), gTemp = $("g-temporal"), cont = $("lienzo-cont");
@@ -708,6 +709,7 @@
         var url = L.enlaceCalculadora(E.p, { que: "desplazamiento", d: usarNeto ? r.neto : r.vertical, s: usarNeto ? r.sigmaNeto : r.sigma });
         if (url) window.open(url, "_blank", "noopener");
       },
+      "supuestos": function () { compararSupuestos(); },
       "oxcal-copiar": function () { copiar(L.oxcal(E.p).texto, "Modelo OxCal copiado. Pégalo en OxCal Online."); },
       "oxcal-bajar": function () { descargar(nombreArchivo("oxcal"), new Blob([L.oxcal(E.p).texto], { type: "text/plain" })); },
       "ir-elemento": function () { E.sel = id; elegirHerramientaSilenciosa("mover"); centrarEn(elementoPorId(id)); abrirPanel("elemento"); },
@@ -813,6 +815,48 @@
       "<button class='boton chico' type='button' data-accion='calc-copiar'" + (e.lineas.length >= 2 ? "" : " disabled") + ">Copiar enlace</button></div>");
     return h.join("");
   }
+  // Cuánto se mueve la edad de cada sismo según lo que se suponga de la capa que rompe. Se resuelve en segundo plano.
+  var SUP = { clave: "", estado: "", res: null, w: null };
+  function claveSupuestos() { return JSON.stringify([L.piezasSecuencia(E.p, "fecha"), L.piezasSecuencia(E.p, "suelo")]); }
+  function compararSupuestos() {
+    if (SUP.w) SUP.w.terminate();
+    var clave = claveSupuestos(), w;
+    function fin(res) { if (w) w.terminate(); if (SUP.clave !== clave) return; SUP.w = null; SUP.res = res; SUP.estado = res ? "listo" : "falla"; if (E.panel === "eventos") renderPanelConservandoScroll(); }
+    SUP.clave = clave; SUP.estado = "calculando"; SUP.res = null;
+    try { w = SUP.w = new Worker("js/secuencia.js" + VERSION_JS); } catch (e) { fin(null); return; }
+    w.onmessage = function (ev) { fin(ev.data.res && ev.data.res.every(Boolean) ? ev.data.res : null); };
+    w.onerror = function () { fin(null); };
+    w.postMessage({ modelos: L.MODELOS_OXCAL.map(function (m) { return L.piezasSecuencia(E.p, m.id).piezas; }), op: { vueltas: 7000, quema: 2000 } });
+    renderPanelConservandoScroll();
+  }
+  // Una fila por sismo: { cod, elegido, v: [{ p50, p5, p95 } por supuesto], dif }, o null si no hay cálculo para estos datos.
+  function supuestos() {
+    if (SUP.estado !== "listo" || SUP.clave !== claveSupuestos()) return null;
+    var cod = L.codigosEventos(E.p);
+    return L.eventosOrdenados(E.p).filter(function (e) { return SUP.res[0][cod[e.id]]; }).map(function (e) {
+      var v = SUP.res.map(function (r) { return r[cod[e.id]]; }), m = v.map(function (x) { return x.p50; });
+      return { cod: cod[e.id], elegido: e.oxcal, v: v, dif: Math.max.apply(null, m) - Math.min.apply(null, m) };
+    });
+  }
+  function decenas(x) { return (Math.round(x / 10) * 10).toLocaleString("es", { useGrouping: "always" }); }
+  function tablaSupuestos(l) {
+    return "<table class='tabla supuestos'><thead><tr><th>Sismo</th>" + L.MODELOS_OXCAL.map(function (m) { return "<th>" + esc(m.corto) + "</th>"; }).join("") + "</tr></thead><tbody>" + l.map(function (x) {
+      return "<tr><td>" + x.cod + "</td>" + x.v.map(function (r, i) { var si = x.elegido === L.MODELOS_OXCAL[i].id, t = decenas(r.p50); return "<td" + (si ? " class='elegida'" : "") + ">" + (si ? "<b>" + t + "</b>" : t) + "<small>" + decenas(r.p5) + " a " + decenas(r.p95) + "</small></td>"; }).join("") + "</tr>";
+    }).join("") + "</tbody></table>";
+  }
+  function fraseSupuestos(l) {
+    var m = l.slice().sort(function (a, b) { return b.dif - a.dif; })[0];
+    return m.dif < 50 ? "Aquí casi da igual: ningún sismo se mueve más de 50 años." : "El que más se mueve es " + m.cod + ": " + decenas(m.dif) + " años entre un supuesto y otro. Decide por lo que viste en la pared y escríbelo en la nota del sismo.";
+  }
+  function supuestosHTML() {
+    var z = L.piezasSecuencia(E.p, "fecha"), hay = z.piezas.some(function (q) { return q.k === "grupo"; }) && E.p.eventos.some(function (e) { return e.unidadInferior; });
+    if (!hay) return "";
+    var l = supuestos(), calc = SUP.estado === "calculando" && SUP.clave === claveSupuestos();
+    return "<div id='supuestos' aria-live='polite'><h4>¿Cuánto pesa lo que supones?</h4>" +
+      (l ? tablaSupuestos(l) + "<p class='nota'>Años AP: el valor central y, debajo, el rango del 90 %. Cada columna supone lo mismo para todos los sismos; en negrita, lo que elegiste. " + fraseSupuestos(l) + "</p><p class='nota'>Es una cuenta aproximada, con las edades calibradas como normales. El resultado que se publica es el de OxCal.</p>" :
+        "<p class='nota'>Resuelve la secuencia con cada supuesto y compara la edad de los sismos." + (SUP.estado === "falla" && !calc ? " No se pudo calcular con estos datos." : "") + "</p><div class='acciones'><button class='boton chico' type='button' data-accion='supuestos'" + (calc ? " disabled" : "") + ">" + (calc ? "Calculando…" : "Comparar los tres supuestos") + "</button></div>") +
+      (z.fuera.length ? "<p class='aviso'>No entran por falta de edad calibrada: " + esc(z.fuera.join(", ")) + ".</p>" : "") + "</div>";
+  }
   function panelEventos() {
     var cod = L.codigosEventos(E.p), h = [cab("Los sismos", "<button class='boton chico primario' type='button' data-accion='evento-nuevo'>+ Evento</button>")];
     h.push("<p class='intro'>E1 es el más reciente. Cada evento queda definido por la unidad más joven que deforma; las muestras de esa unidad y de las más antiguas le dan la edad máxima, y las de unidades más jóvenes la mínima.</p>");
@@ -831,7 +875,7 @@
         "<div class='rejilla-campos' style='margin-top:8px'>" +
         campo("Unidad más joven que rompe o deforma", sel(o, "unidadInferior", opcionesUnidades(e.unidadInferior, "Elegir…"), " data-rehacer"), true) +
         campo("Edad escrita a mano (opcional; p. ej. de OxCal)", inp(o, "edadManual", e.edadManual, "txt", " placeholder='1280 ± 40, 1797 d.C. o 0,8 ka'"), true) +
-        campo("En el modelo OxCal, el sismo ocurrió", sel(o, "oxcal", opciones(L.MODELOS_OXCAL, e.oxcal), " data-rehacer"), true) + "</div>" +
+        campo("En el modelo OxCal, el sismo ocurrió", sel(o, "oxcal", opciones(L.MODELOS_OXCAL, e.oxcal, "Elegir…"), " data-rehacer"), true) + "</div>" +
         "<h3>Evidencias (calidad 0–5)</h3><ul class='lista-evid'>" + evs + "</ul>" +
         "<div class='acciones'><button class='boton chico' type='button' data-accion='evid-nueva' data-id='" + e.id + "'>+ Evidencia</button></div>" +
         "<div data-calc-evento='" + e.id + "'>" + calculosEvento(e) + "</div>" +
@@ -840,9 +884,9 @@
     });
     h.push("<h3>Calculadora paleosísmica</h3><div id='resumen-calc'>" + resumenCalculadora() + "</div>");
     var ox = L.oxcal(E.p);
-    h.push("<h3>Modelo bayesiano en OxCal</h3><p class='nota'>Secuencia con las unidades en orden y cada evento según lo que elijas en su tarjeta (Lienkaemper y Bronk Ramsey, 2009). La elección puede mover la edad cientos de años: está explicado en «Cómo se calcula». Pégalo en OxCal Online, revisa la curva de calibración y luego copia las curvas de los eventos a la calculadora.</p>" +
+    h.push("<h3>Modelo bayesiano en OxCal</h3><p class='nota'>Secuencia con las unidades en orden y cada evento según lo que elijas en su tarjeta (Lienkaemper y Bronk Ramsey, 2009). Pégalo en OxCal Online, revisa la curva de calibración y luego copia las curvas de los eventos a la calculadora.</p>" +
       ox.avisos.map(function (a) { return "<p class='aviso'>" + esc(a) + "</p>"; }).join("") +
-      "<pre class='codigo-bloque' tabindex='0' role='region' aria-label='Código para OxCal'>" + esc(ox.texto) + "</pre><div class='acciones'><button class='boton chico' type='button' data-accion='oxcal-copiar'>Copiar</button><button class='boton chico' type='button' data-accion='oxcal-bajar'>Descargar .oxcal</button></div>");
+      supuestosHTML() + "<pre class='codigo-bloque' tabindex='0' role='region' aria-label='Código para OxCal'>" + esc(ox.texto) + "</pre><div class='acciones'><button class='boton chico' type='button' data-accion='oxcal-copiar'>Copiar</button><button class='boton chico' type='button' data-accion='oxcal-bajar'>Descargar .oxcal</button></div>");
     return h.join("");
   }
 
@@ -1212,7 +1256,8 @@
     cambiar: function (fn) { var antes = instantanea(), r = fn(E.p); confirmar(antes); tras({ panel: true }); return r; },
     cambiarMetodo: cambiarMetodo, guardar: guardarLuego, instantanea: instantanea, confirmar: confirmar, refrescar: function () { redibujarLuego(); cabecera(); },
     nuevaUnidad: nuevaUnidad, nuevoEvento: nuevoEvento, nuevaMuestra: nuevaMuestra, nuevaSeparacion: nuevaSeparacion, mover: mover, unidad: unidadPorId, evento: eventoPorId, elemento: elementoPorId,
-    foto: function () { return E.fotoURL; }, nombreArchivo: nombreArchivo
+    foto: function () { return E.fotoURL; }, nombreArchivo: nombreArchivo,
+    supuestos: supuestos, tablaSupuestos: tablaSupuestos, fraseSupuestos: fraseSupuestos, decenas: decenas
   };
   window.__lt = E; // para las pruebas de interfaz
 })();

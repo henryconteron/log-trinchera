@@ -4,19 +4,20 @@
 var PREFIJO = "log-trinchera-";
 // «node tests/version.cjs --poner» escribe estas líneas. No se editan a mano.
 /* lista */
-var HUELLA = "b957ff66", VERSION = PREFIJO + "a579d8fc", ARCHIVOS = [
+var HUELLA = "2bb959be", VERSION = PREFIJO + "9032dc17", ARCHIVOS = [
   "./",
   "index.html",
   "manifest.webmanifest",
-  "css/estilo.css?v=b957ff66",
-  "js/almacen.js?v=b957ff66",
-  "js/app.js?v=b957ff66",
-  "js/dibujo.js?v=b957ff66",
-  "js/fichas.js?v=b957ff66",
-  "js/informe.js?v=b957ff66",
-  "js/metodo.js?v=b957ff66",
-  "js/modelo.js?v=b957ff66",
-  "vendor/nucleo/nucleo.js?v=b957ff66",
+  "css/estilo.css?v=2bb959be",
+  "js/almacen.js?v=2bb959be",
+  "js/app.js?v=2bb959be",
+  "js/dibujo.js?v=2bb959be",
+  "js/fichas.js?v=2bb959be",
+  "js/informe.js?v=2bb959be",
+  "js/metodo.js?v=2bb959be",
+  "js/modelo.js?v=2bb959be",
+  "js/secuencia.js?v=2bb959be",
+  "vendor/nucleo/nucleo.js?v=2bb959be",
   "img/icono-192.png",
   "img/icono-512.png",
   "img/icono.svg",

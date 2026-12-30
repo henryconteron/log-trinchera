@@ -20,7 +20,7 @@ Al inicio puedes poner el nombre de la falla y el sitio. Con eso y lo que haya, 
 - Unidades en orden estratigráfico con litología (tramado), tipo (depósito, cuña coluvial, relleno de fisura, suelo…), color y Munsell.
 - Líneas con la certeza de ubicación de la norma FGDC-STD-013-2006 (exacta, aproximada, inferida, oculta) e identidad dudosa con «?». Terminación superior de fallas.
 - Eventos definidos por la unidad más joven que deforman, con su evidencia calificada de 0 a 5 según la tabla de Scharer et al. (2014) y los resúmenes Obs, Rs, Rm y Ra de Scharer et al. (2007).
-- Edad de cada evento acotada por las muestras de arriba y de abajo (radiocarbono calibrado, luminiscencia, otros), con aviso de inversiones; modelo de secuencia para OxCal (Lienkaemper y Bronk Ramsey, 2009).
+- Edad de cada evento acotada por las muestras de arriba y de abajo (radiocarbono calibrado, luminiscencia, otros), con aviso de inversiones; modelo de secuencia para OxCal (Lienkaemper y Bronk Ramsey, 2009). Compara, sin salir de la página, cuánto cambia la edad según lo que se suponga de la capa que rompe.
 - Desplazamiento por evento a partir de la separación vertical de marcadores de distinta edad, y deslizamiento neto con el buzamiento.
 - Foto de la pared de fondo, calibrada con dos puntos de control.
 - Exporta la figura a escala (1:10 a 1:100) con leyenda y barra de escala, el proyecto en .json (con la foto), muestras y eventos en .csv y el modelo .oxcal.
@@ -34,7 +34,7 @@ La sección **Cómo se calcula** explica las convenciones, los cálculos y sus l
 node tests/pruebas.js
 ```
 
-233 comprobaciones del modelo, la figura y el corte esquemático: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV, SVG bien formado y una trinchera publicada (Penrose Drive, Utah; DuRoss et al., 2014) con sus siete sismos. Con `CALCULADORA=../calculadora-paleosismica` son 275, porque compara además el lector de edades con el de la calculadora.
+243 comprobaciones del modelo, la figura y el corte esquemático: normalización de archivos, geometría, calibración de la foto, edades de muestras y eventos (calculadas a mano con el ejemplo), desplazamiento por evento, enlace con la calculadora, OxCal, CSV, SVG bien formado y una trinchera publicada (Penrose Drive, Utah; DuRoss et al., 2014) con sus siete sismos. Con `CALCULADORA=../calculadora-paleosismica` son 275, porque compara además el lector de edades con el de la calculadora.
 
 ```
 node tests/version.cjs
@@ -56,6 +56,7 @@ NODE_PATH=/ruta/a/node_modules CALC_URL=http://127.0.0.1:8124/ node tests/interf
 ```
 index.html            página
 js/modelo.js          datos, geometría, edades, desplazamientos, OxCal, CSV, enlace
+js/secuencia.js       resuelve la secuencia con cada supuesto, en segundo plano
 js/dibujo.js          dibujo SVG en pantalla y figura para exportar
 js/app.js             dibujo táctil y secciones completas
 js/fichas.js          inicio y fichas

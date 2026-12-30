@@ -58,6 +58,15 @@
     }
     if (muestras.some(function (m) { return m.metodo === "14C" && !m.excluir && edadMuestra(m); })) sup.push("El material datado tiene la edad de su capa. Un carbón retrabajado puede ser más viejo.");
     if (muestras.some(function (m) { return m.metodo === "OSL" && edadMuestra(m); })) sup.push("Las edades de luminiscencia se pasaron a años AP con " + p.anioMuestreo + " como año de muestreo.");
+    // Qué se le dijo a OxCal de cada sismo. Importa si la edad escrita a mano salió de ahí, o si se compararon los supuestos.
+    var modelo = T.supuestos(), aMano = eventos.filter(function (x) { return x.r.fuente === "manual"; });
+    L.MODELOS_OXCAL.forEach(function (m) {
+      var l = eventos.filter(function (x) { return x.e.oxcal === m.id && (modelo || x.r.fuente === "manual"); }).map(function (x) { return x.cod; });
+      if (l.length) sup.push("En el modelo de OxCal, " + unir(l) + (l.length > 1 ? " entran" : " entra") + " así: " + m.nombre.charAt(0).toLowerCase() + m.nombre.slice(1) + ".");
+    });
+    if (modelo) refs.br = 1;
+    aMano = aMano.filter(function (x) { return !x.e.oxcal; }).map(function (x) { return x.cod; });
+    if (aMano.length) falta.push("Si la edad de " + unir(aMano) + " salió de OxCal, elegir en su tarjeta qué se supuso sobre la capa que rompe. Puede moverla cientos de años.");
     if (medidos.length) sup.push("El desplazamiento de cada sismo es la diferencia entre lo que se separaron capas de distinta edad.");
     if (netos.length) sup.push("El deslizamiento neto usa un buzamiento de " + p.buzamiento + "°, movimiento solo hacia arriba o abajo y una pared perpendicular a la falla.");
 
@@ -82,7 +91,7 @@
     var sinEdad = muestras.filter(function (m) { return !edadMuestra(m); }), sinCapa = muestras.filter(function (m) { return !m.unidad && p.unidades.length; });
     if (sinEdad.length) falta.push("Edad de " + unir(sinEdad.map(function (m) { return m.codigo; })) + ".");
     if (sinCapa.length) falta.push("Capa de " + unir(sinCapa.map(function (m) { return m.codigo; })) + ".");
-    return { p: p, eventos: eventos, medidos: medidos, muestras: muestras, sup: sup, falta: falta, revisar: revisar, refs: refs, calc: L.edadesParaCalculadora(p) };
+    return { p: p, eventos: eventos, medidos: medidos, muestras: muestras, sup: sup, falta: falta, revisar: revisar, refs: refs, calc: L.edadesParaCalculadora(p), modelo: modelo };
   }
 
   // Datos de cabecera que sí están.
@@ -92,6 +101,7 @@
       ["Autores", p.autores], ["Fecha de campo", p.fecha ? fecha(p.fecha + "T12:00") : ""], ["Fecha del informe", fecha(Date.now())]].filter(function (z) { return z[1]; });
   }
   var REFS = {
+    br: "Bronk Ramsey, C. (2009). Bayesian analysis of radiocarbon dates. Radiocarbon, 51(1), 337–360. doi:10.1017/S0033822200033865",
     fgdc: "Federal Geographic Data Committee (2006). FGDC Digital Cartographic Standard for Geologic Map Symbolization, FGDC-STD-013-2006. U.S. Geological Survey Techniques and Methods 11-A2.",
     mc: "McCalpin, J. P. (ed.) (2009). Paleoseismology, 2.ª ed. International Geophysics 95. Academic Press.",
     s07: "Scharer, K. M., Weldon, R. J., Fumal, T. E. y Biasi, G. P. (2007). Paleoearthquakes on the southern San Andreas Fault, Wrightwood, California, 3000 to 1500 B.C. Bulletin of the Seismological Society of America, 97(4), 1054–1093. doi:10.1785/0120060137",
@@ -174,6 +184,7 @@
           (x.d.vertical > 0 && p.tipoFalla !== "SS" ? "<p class='inf-ir'><button type='button' class='enlace' data-mag='" + esc(x.e.id) + "'>Magnitud con este desplazamiento</button></p>" : "") +
           (x.e.nota ? "<p class='nota'>" + esc(x.e.nota) + "</p>" : "") + "</div>";
       }).join("")) +
+      seccion("Cuánto pesa lo que se supone", R.modelo ? T.tablaSupuestos(R.modelo) + "<p class='nota'>Años AP: valor central y rango del 90 %. Cada columna supone lo mismo para todos los sismos; en negrita, lo elegido. Cuenta aproximada con las edades calibradas como normales. " + T.fraseSupuestos(R.modelo) + "</p>" : "") +
       seccion("¿Cuadran los datos?", R.revisar.map(function (t) { return "<p class='aviso'>" + esc(t) + "</p>"; }).join("")) +
       seccion("Las capas", p.unidades.length ? "<table class='tabla'><thead><tr><th>Capa</th><th>Material</th>" + (conDesc ? "<th>Descripción</th>" : "") + "</tr></thead><tbody>" + p.unidades.map(function (u) {
         var t = L.buscar(L.TIPOS_UNIDAD, u.tipo).nombre, l = u.litologia === "otra" ? "" : L.buscar(L.LITOLOGIAS, u.litologia).nombre;
@@ -199,6 +210,7 @@
       if (x.d.vertical != null) l.push("Salto vertical: " + m2(x.d.vertical) + (x.d.sigma > 0 ? " ± " + m2(x.d.sigma) : "") + " m");
       if (x.d.neto != null) l.push("Deslizamiento neto: " + m2(x.d.neto) + (x.d.sigmaNeto > 0 ? " ± " + m2(x.d.sigmaNeto) : "") + " m");
     });
+    if (R.modelo) l = l.concat(["", "CUÁNTO PESA LO QUE SE SUPONE, AÑOS AP"], R.modelo.map(function (x) { return x.cod + ": " + x.v.map(function (r, i) { return L.MODELOS_OXCAL[i].corto.toLowerCase() + " " + T.decenas(r.p50) + " (" + T.decenas(r.p5) + " a " + T.decenas(r.p95) + ")" + (x.elegido === L.MODELOS_OXCAL[i].id ? ", elegido" : ""); }).join("; ") + "."; }));
     if (p.unidades.length) l = l.concat(["", "CAPAS, DE LA MÁS JOVEN A LA MÁS ANTIGUA"], p.unidades.map(function (u) { return u.codigo + (u.nombre ? " " + u.nombre : "") + (u.litologia !== "otra" ? ": " + L.buscar(L.LITOLOGIAS, u.litologia).nombre.toLowerCase() : "") + (u.descripcion ? ". " + u.descripcion : ""); }));
     if (R.muestras.length) l = l.concat(["", "MUESTRAS, AÑOS AP A 2σ"], R.muestras.map(function (m) { var e = edadMuestra(m), u = T.unidad(m.unidad); return m.codigo + (u ? " en " + u.codigo : "") + ": " + (e ? miles(e.min) + " a " + miles(e.max) : "sin edad") + (m.excluir ? ", excluida" : ""); }));
     [["¿CUADRAN LOS DATOS?", R.revisar], ["NOTAS", p.notas.trim() ? [p.notas.trim()] : []], ["QUÉ SE SUPUSO", R.sup], ["QUÉ FALTA", R.falta], ["REFERENCIAS", Object.keys(REFS).filter(function (k) { return R.refs[k]; }).map(function (k) { return REFS[k]; })]].forEach(function (z) { if (z[1].length) l = l.concat(["", z[0]], z[1]); });

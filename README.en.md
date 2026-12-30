@@ -27,7 +27,7 @@ Page: https://henryconteron.github.io/log-trinchera/
 - Units in stratigraphic order with lithology pattern, type (deposit, colluvial wedge, fissure fill, soil…), colour and Munsell code.
 - Line styles for locational certainty from FGDC-STD-013-2006 (accurate, approximate, inferred, concealed), a query mark for uncertain identity, and upward fault terminations.
 - Each event is defined by the youngest unit it deforms. Its evidence is rated from 0 to 5 with the table in Scharer et al. (2014) and summarised as Obs, Rs, Rm and Ra (Scharer et al., 2007).
-- Event ages bracketed by the samples below and above (calibrated radiocarbon, luminescence, other), with a warning when they are inverted, and an OxCal sequence model (Lienkaemper and Bronk Ramsey, 2009).
+- Event ages bracketed by the samples below and above (calibrated radiocarbon, luminescence, other), with a warning when they are inverted, and an OxCal sequence model (Lienkaemper and Bronk Ramsey, 2009). It also compares, inside the page, how far each event age moves under three assumptions about the faulted layer.
 - Displacement per event from the vertical separation of markers of different age, and net slip from the fault dip.
 - Figure at 1:10 to 1:100 with legend and scale bar; project in `.json` (photo included), samples and events in `.csv`, and the `.oxcal` model.
 - Works offline and stores everything in the browser. Nothing is sent to a server.

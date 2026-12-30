@@ -258,7 +258,29 @@ for (const modo of ["fecha", "limite"]) {
   for (const u in S) q.elementos.push({ id: "s" + u, tipo: "separacion", unidad: q.unidades.find(x => x.codigo === u).id, puntos: [[1, 0], [1.5, S[u]]], sigma: 0.1 });
   igual(L.desplazamientoPorEvento(q).eventos.slice(0, 6).map(r => +r.vertical.toFixed(2)), [1.4, 1, 1.15, 1.15, 1.15, 1.4], "Penrose: desplazamiento de cada sismo desde la separación acumulada");
 }
-igual(L.normalizar({ eventos: [{ oxcal: "otra cosa" }, { oxcal: "suelo" }] }).eventos.map(e => e.oxcal), ["fecha", "suelo"], "modelo del evento desconocido vuelve a fecha");
+igual(L.normalizar({ eventos: [{ oxcal: "otra cosa" }, { oxcal: "suelo" }] }).eventos.map(e => e.oxcal), ["", "suelo"], "modelo del evento desconocido queda sin elegir");
+{ // Sin elegir qué supone cada sismo: el modelo es el de «entre las dos capas» y avisa.
+  const q = penrose("fecha").proyecto, con = L.oxcal(q); q.eventos[1].oxcal = q.eventos[4].oxcal = ""; const sin = L.oxcal(q);
+  const limpio = t => t.replace(/ \/\/ .*/g, "");
+  igual(limpio(sin.texto), limpio(con.texto), "sin elegir: mismo modelo que «entre las dos capas»");
+  verdad(sin.avisos.length === 1 && /E2, E5/.test(sin.avisos[0]) && /Date\("E2"\); \/\/ .*sin elegir/.test(sin.texto), "sin elegir: avisa cuáles");
+  const h = L.huella(q); q.eventos.forEach(e => { if (!e.oxcal) delete e.oxcal; }); igual(L.huella(q), h, "el campo vacío no cuenta como cambio sin respaldar");
+}
+{ // La cuenta de la página contra las edades publicadas de Penrose Drive (tabla 5 y apéndice E del informe).
+  const S = require("../js/secuencia.js"), q = penrose("limite"), z = L.piezasSecuencia(q.proyecto), r = S.resolver(z.piezas, { vueltas: 7000, quema: 2000 });
+  // Mismo orden que el código para OxCal.
+  const enTexto = [...q.texto.matchAll(/^ {2}(?:Zero_)?(Boundary|Date|Phase)\("([^"]+)"/gm)].map(m => m[1] === "Phase" ? "grupo" : m[2]);
+  igual(z.piezas.map(x => x.k === "grupo" ? "grupo" : x.n), enTexto, "piezas en el mismo orden que el modelo de OxCal");
+  igual(z.piezas.filter(x => x.k === "grupo").reduce((a, x) => a + x.m.length, 0), 20, "entran las 20 muestras");
+  const dif = q.publicado.map((e, i) => Math.abs(r["E" + (i + 1)].media - e.publicado.media));
+  verdad(dif.every(d => d < 260) && dif.filter(d => d < 110).length >= 6, "con lo que supusieron los autores, las medias publicadas (" + dif.map(Math.round).join(", ") + " años de diferencia)");
+  verdad(q.publicado.every((e, i) => r["E" + (i + 1)].p5 < e.publicado.media && r["E" + (i + 1)].p95 > e.publicado.media), "y las siete caen dentro del rango del 90 %");
+  const f = S.resolver(L.piezasSecuencia(q.proyecto, "fecha").piezas, {}); verdad(Math.abs(f.E6.p50 - r.E6.p50) > 800 && Math.abs(f.E5.p50 - r.E5.p50) < 60, "E6 depende del supuesto y E5 no");
+  // Caso con solución exacta: un sismo entre una capa de 1000 y otra de 2000 AP cae en el medio.
+  const m = v => ({ k: "grupo", m: [{ media: v, sigma: 1 }] }), x = S.resolver([{ k: "limite", n: "Inicio" }, m(2000), { k: "fecha", n: "E1" }, m(1000), { k: "limite", n: "Fin" }], { cadenas: 60 });
+  verdad(Math.abs(x.E1.media - 1500) < 25 && Math.abs(x.E1.p5 - 1050) < 25 && Math.abs(x.E1.p95 - 1950) < 25, "un sismo sin más datos se reparte por igual entre las dos capas (" + Math.round(x.E1.media) + ")");
+  igual(S.resolver([{ k: "limite", n: "Inicio" }, { k: "limite", n: "Fin" }]), null, "sin muestras no hay cuenta");
+}
 
 // --- CSV ---
 const csvM = L.csvMuestras(ej).trim().split("\n");

@@ -4,7 +4,8 @@ Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anter
 
 ## Sin publicar
 
-- En la tarjeta de cada evento puedes elegir cómo entra en el modelo de OxCal: en algún momento entre las capas (como hasta ahora), al terminar de formarse la capa que rompe, o poco después de sus muestras porque enterró un suelo. Si no eliges, el código es el mismo de antes.
+- En la tarjeta de cada evento puedes elegir cómo entra en el modelo de OxCal: en algún momento entre las capas (como hasta ahora), al terminar de formarse la capa que rompe, o poco después de sus muestras porque enterró un suelo. Si no eliges, el código es el mismo de antes, lo dice en un comentario y la página avisa.
+- «Comparar los tres supuestos» muestra cuánto se mueve la edad de cada sismo según lo que elijas, sin salir de la página. La tabla entra en el informe. En Penrose Drive, E6 va de 11.900 a 14.400 años AP y E5 casi no cambia.
 - Primera comprobación con una trinchera publicada: Penrose Drive, Utah (DuRoss et al., 2014), siete sismos y 20 muestras. El rango simple contiene las siete edades publicadas. Detalles en «Cómo se calcula».
 - Un muestreador independiente (`tests/python/secuencia_oxcal.py`) resuelve los modelos que genera la página.
 
